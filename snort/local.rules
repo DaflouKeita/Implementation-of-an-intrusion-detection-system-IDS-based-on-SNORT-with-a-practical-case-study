@@ -1,0 +1,186 @@
+###############################################################################
+# local.rules – Custom SNORT detection rules for the IDS lab
+#
+# Covers:
+#   1. Nmap port/host scanning
+#   2. SSH brute-force attacks
+#   3. HTTP SQL injection attempts (targeting DVWA)
+#   4. HTTP directory traversal & LFI
+#   5. HTTP XSS attempts
+#   6. ICMP reconnaissance (ping sweep)
+#   7. Nikto & web scanner fingerprinting
+#   8. Hydra / Medusa brute-force user-agents
+#   9. FTP brute-force
+#  10. DNS zone-transfer attempts
+#  11. ARP spoofing detection (basic)
+#  12. DoS / SYN flood indicators
+#
+# SID range used: 1000001 – 1000099 (local/custom range)
+# Format: action proto src_ip src_port direction dst_ip dst_port (options)
+###############################################################################
+
+# ---------------------------------------------------------------------------
+# 1. NMAP SCANNING DETECTION
+# ---------------------------------------------------------------------------
+
+# Nmap NULL scan – no TCP flags set.
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"SCAN Nmap NULL scan detected"; flags:0; sid:1000001; rev:1; classtype:attempted-recon; priority:2;)
+
+# Nmap FIN scan – only FIN flag.
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"SCAN Nmap FIN scan detected"; flags:F; sid:1000002; rev:1; classtype:attempted-recon; priority:2;)
+
+# Nmap XMAS scan – FIN + PSH + URG flags set.
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"SCAN Nmap XMAS scan detected"; flags:FPU; sid:1000003; rev:1; classtype:attempted-recon; priority:2;)
+
+# Nmap SYN stealth scan – many SYNs without completing handshake (handled by sfportscan preprocessor; rule here for belt-and-suspenders).
+# flags:S,12 matches SYN with the reserved bits (bit mask 12) unset, which is characteristic of Nmap's default SYN probe.
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"SCAN Nmap SYN stealth scan attempt"; flags:S,12; threshold: type both, track by_src, count 20, seconds 3; sid:1000004; rev:1; classtype:attempted-recon; priority:2;)
+
+# Nmap UDP scan – multiple UDP probes to different ports.
+alert udp $EXTERNAL_NET any -> $HOME_NET any (msg:"SCAN Nmap UDP scan detected"; threshold: type both, track by_src, count 15, seconds 3; sid:1000005; rev:1; classtype:attempted-recon; priority:2;)
+
+# Nmap OS fingerprinting – specific ACK probe pattern.
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"SCAN Nmap OS fingerprint ACK probe"; flags:A; ack:0; sid:1000006; rev:1; classtype:attempted-recon; priority:2;)
+
+# Nmap version detection – large number of banner requests.
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"SCAN Nmap version detection banner grab"; flags:PA; content:"GET / HTTP/1.0"; nocase; threshold: type both, track by_src, count 5, seconds 5; sid:1000007; rev:2; classtype:attempted-recon; priority:2;)
+
+# ---------------------------------------------------------------------------
+# 2. SSH BRUTE-FORCE DETECTION
+# ---------------------------------------------------------------------------
+
+# Multiple failed SSH login attempts from same source (5 attempts / 60 s).
+alert tcp $EXTERNAL_NET any -> $HOME_NET $SSH_PORTS (msg:"BRUTE-FORCE SSH login attempt"; flow:to_server,established; content:"SSH"; nocase; threshold: type both, track by_src, count 5, seconds 60; sid:1000010; rev:2; classtype:attempted-admin; priority:1;)
+
+# Hydra SSH brute-force tool fingerprint via SSH banner.
+alert tcp $EXTERNAL_NET any -> $HOME_NET $SSH_PORTS (msg:"BRUTE-FORCE Hydra SSH tool detected"; flow:to_server,established; content:"libssh"; nocase; sid:1000011; rev:1; classtype:attempted-admin; priority:1;)
+
+# Medusa brute-force tool.
+alert tcp $EXTERNAL_NET any -> $HOME_NET $SSH_PORTS (msg:"BRUTE-FORCE Medusa SSH tool detected"; flow:to_server,established; content:"Medusa"; nocase; sid:1000012; rev:1; classtype:attempted-admin; priority:1;)
+
+# Rapid SSH connection attempts (SYN flood against SSH).
+alert tcp $EXTERNAL_NET any -> $HOME_NET $SSH_PORTS (msg:"BRUTE-FORCE Rapid SSH connections"; flags:S; threshold: type both, track by_src, count 10, seconds 30; sid:1000013; rev:1; classtype:attempted-admin; priority:1;)
+
+# ---------------------------------------------------------------------------
+# 3. SQL INJECTION DETECTION (HTTP / DVWA)
+# ---------------------------------------------------------------------------
+
+# Classic ' OR '1'='1 pattern.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"SQLI Classic OR 1=1 injection"; flow:to_server,established; http_uri; content:"1=1"; nocase; pcre:"/(\%27|')(\s|\+)*(or|OR|Or)(\s|\+)*(\%27|'|\%221|1)/i"; sid:1000020; rev:2; classtype:web-application-attack; priority:1;)
+
+# UNION SELECT statement.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"SQLI UNION SELECT statement detected"; flow:to_server,established; http_uri; content:"UNION"; nocase; content:"SELECT"; nocase; distance:0; within:20; sid:1000021; rev:2; classtype:web-application-attack; priority:1;)
+
+# UNION SELECT in POST body.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"SQLI UNION SELECT in POST body"; flow:to_server,established; http_client_body; content:"UNION"; nocase; content:"SELECT"; nocase; distance:0; within:20; sid:1000022; rev:1; classtype:web-application-attack; priority:1;)
+
+# SQL comment sequences (-- or #).
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"SQLI SQL comment sequence in URI"; flow:to_server,established; http_uri; pcre:"/(--|%23|%2D%2D)/i"; sid:1000023; rev:1; classtype:web-application-attack; priority:2;)
+
+# Blind SQLi – sleep/benchmark timing attack.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"SQLI Blind time-based attack (SLEEP/BENCHMARK)"; flow:to_server,established; http_uri; pcre:"/(\bSLEEP\b|\bBENCHMARK\b|\bWAITFOR\s+DELAY\b)/i"; sid:1000024; rev:1; classtype:web-application-attack; priority:1;)
+
+# Information schema enumeration.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"SQLI information_schema enumeration"; flow:to_server,established; http_uri; content:"information_schema"; nocase; sid:1000025; rev:1; classtype:web-application-attack; priority:2;)
+
+# ---------------------------------------------------------------------------
+# 4. DIRECTORY TRAVERSAL / LFI
+# ---------------------------------------------------------------------------
+
+# Traversal with ../
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"WEB-ATTACK Directory traversal ../ attempt"; flow:to_server,established; http_uri; content:"../"; sid:1000030; rev:1; classtype:web-application-attack; priority:1;)
+
+# URL-encoded traversal %2e%2e%2f
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"WEB-ATTACK URL-encoded directory traversal"; flow:to_server,established; http_uri; content:"%2e%2e%2f"; nocase; sid:1000031; rev:1; classtype:web-application-attack; priority:1;)
+
+# Access to /etc/passwd.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"WEB-ATTACK /etc/passwd access attempt"; flow:to_server,established; http_uri; content:"/etc/passwd"; nocase; sid:1000032; rev:1; classtype:web-application-attack; priority:1;)
+
+# PHP file inclusion via URL parameter.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"WEB-ATTACK PHP remote file inclusion attempt"; flow:to_server,established; http_uri; pcre:"/(\bfile\b|\bpage\b|\binclude\b|\bpath\b)=https?:\/\//i"; sid:1000033; rev:1; classtype:web-application-attack; priority:1;)
+
+# ---------------------------------------------------------------------------
+# 5. CROSS-SITE SCRIPTING (XSS)
+# ---------------------------------------------------------------------------
+
+# Basic <script> tag in URI.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"WEB-ATTACK XSS <script> tag in URI"; flow:to_server,established; http_uri; content:"<script"; nocase; sid:1000040; rev:1; classtype:web-application-attack; priority:2;)
+
+# URL-encoded XSS.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"WEB-ATTACK XSS URL-encoded script tag"; flow:to_server,established; http_uri; content:"%3cscript"; nocase; sid:1000041; rev:1; classtype:web-application-attack; priority:2;)
+
+# JavaScript event handler injection (onerror, onload, etc.).
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"WEB-ATTACK XSS event handler injection"; flow:to_server,established; http_uri; pcre:"/(on(error|load|click|mouseover|focus|blur|keyup|keydown))\s*=/i"; sid:1000042; rev:1; classtype:web-application-attack; priority:2;)
+
+# ---------------------------------------------------------------------------
+# 6. ICMP RECONNAISSANCE (PING SWEEP)
+# ---------------------------------------------------------------------------
+
+# Single ICMP echo request (informational).
+alert icmp $EXTERNAL_NET any -> $HOME_NET any (msg:"ICMP Echo request (ping)"; itype:8; sid:1000050; rev:1; classtype:misc-activity; priority:3;)
+
+# Rapid ICMP flood / ping sweep.
+alert icmp $EXTERNAL_NET any -> $HOME_NET any (msg:"ICMP Ping sweep / ICMP flood"; itype:8; threshold: type both, track by_src, count 10, seconds 5; sid:1000051; rev:1; classtype:attempted-recon; priority:2;)
+
+# ---------------------------------------------------------------------------
+# 7. WEB SCANNER FINGERPRINTING
+# ---------------------------------------------------------------------------
+
+# Nikto web vulnerability scanner.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"SCAN Nikto web scanner detected"; flow:to_server,established; http_header; content:"Nikto"; nocase; sid:1000060; rev:1; classtype:web-application-activity; priority:2;)
+
+# sqlmap SQL injection tool.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"SCAN sqlmap SQL injection scanner"; flow:to_server,established; http_header; content:"sqlmap"; nocase; sid:1000061; rev:1; classtype:web-application-attack; priority:1;)
+
+# dirb / gobuster directory enumeration.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"SCAN dirb/gobuster directory brute-force"; flow:to_server,established; http_header; content:"DirBuster"; nocase; sid:1000062; rev:1; classtype:web-application-activity; priority:2;)
+
+# w3af web application attack and audit framework.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"SCAN w3af web scanner detected"; flow:to_server,established; http_header; content:"w3af.sf.net"; nocase; sid:1000063; rev:1; classtype:web-application-activity; priority:2;)
+
+# Generic suspicious User-Agent patterns.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"SCAN Suspicious/automated User-Agent"; flow:to_server,established; http_header; pcre:"/User-Agent\s*:\s*(python-requests|curl|wget|libwww-perl|Go-http-client)/i"; sid:1000064; rev:1; classtype:misc-activity; priority:3;)
+
+# ---------------------------------------------------------------------------
+# 8. FTP BRUTE-FORCE
+# ---------------------------------------------------------------------------
+
+# Multiple failed FTP logins.
+alert tcp $EXTERNAL_NET any -> $HOME_NET $FTP_PORTS (msg:"BRUTE-FORCE FTP login failed (530)"; flow:from_server,established; content:"530 "; nocase; threshold: type both, track by_src, count 5, seconds 60; sid:1000070; rev:1; classtype:attempted-admin; priority:2;)
+
+# ---------------------------------------------------------------------------
+# 9. DNS ZONE TRANSFER
+# ---------------------------------------------------------------------------
+
+# DNS AXFR (full zone transfer request).
+alert tcp $EXTERNAL_NET any -> $DNS_SERVERS 53 (msg:"DNS Zone Transfer (AXFR) attempt"; flow:to_server,established; content:"|00 FC|"; offset:2; depth:2; sid:1000080; rev:1; classtype:attempted-recon; priority:2;)
+
+# ---------------------------------------------------------------------------
+# 10. SYN FLOOD (DoS indicator)
+# ---------------------------------------------------------------------------
+
+# Excessive SYN packets from single source.
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"DOS Possible SYN flood attack"; flags:S,12; threshold: type both, track by_src, count 100, seconds 5; sid:1000090; rev:1; classtype:denial-of-service; priority:1;)
+
+# UDP flood.
+alert udp $EXTERNAL_NET any -> $HOME_NET any (msg:"DOS Possible UDP flood attack"; threshold: type both, track by_src, count 500, seconds 5; sid:1000091; rev:1; classtype:denial-of-service; priority:1;)
+
+# ICMP flood.
+alert icmp $EXTERNAL_NET any -> $HOME_NET any (msg:"DOS Possible ICMP flood attack"; itype:8; threshold: type both, track by_src, count 100, seconds 5; sid:1000092; rev:1; classtype:denial-of-service; priority:1;)
+
+# ---------------------------------------------------------------------------
+# 11. TELNET BRUTE-FORCE / CLEAR-TEXT
+# ---------------------------------------------------------------------------
+
+# Any Telnet traffic (plain-text protocol – should not be in use).
+alert tcp $EXTERNAL_NET any -> $HOME_NET 23 (msg:"POLICY Telnet connection attempt"; flow:to_server; flags:S; sid:1000093; rev:1; classtype:policy-violation; priority:2;)
+
+# ---------------------------------------------------------------------------
+# 12. REVERSE SHELL / NETCAT INDICATORS
+# ---------------------------------------------------------------------------
+
+# Netcat -e /bin/sh pattern in payload.
+alert tcp $HOME_NET any -> $EXTERNAL_NET any (msg:"MALWARE Possible reverse shell via netcat"; flow:to_server,established; content:"/bin/sh"; nocase; sid:1000094; rev:1; classtype:trojan-activity; priority:1;)
+
+# Bash reverse shell pattern.
+alert tcp $HOME_NET any -> $EXTERNAL_NET any (msg:"MALWARE Bash reverse shell attempt"; flow:to_server,established; content:"bash -i"; nocase; sid:1000095; rev:1; classtype:trojan-activity; priority:1;)
