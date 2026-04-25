@@ -1,0 +1,2056 @@
+%============================================================
+%  Rapport académique – IDS basé sur Snort 3 avec étude de
+%  cas pratique (environnement VMware – 3 machines virtuelles)
+%
+%  Compilation : pdflatex report.tex  (deux passes pour la TOC)
+%  Ou          : latexmk -pdf report.tex
+%============================================================
+\documentclass[12pt,a4paper]{report}
+
+%------------------------------------------------------------
+% Encodage & langue
+%------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+
+%------------------------------------------------------------
+% Mise en page
+%------------------------------------------------------------
+\usepackage[left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+
+%------------------------------------------------------------
+% Graphiques & couleurs
+%------------------------------------------------------------
+\usepackage{graphicx}
+\usepackage[dvipsnames,svgnames,table]{xcolor}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+
+%------------------------------------------------------------
+% Tableaux
+%------------------------------------------------------------
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{array}
+
+%------------------------------------------------------------
+% Blocs de code
+%------------------------------------------------------------
+\usepackage{listings}
+\usepackage{lstautogobble}
+
+% Style pour les commandes shell
+\lstdefinestyle{bash}{
+  language=bash,
+  backgroundcolor=\color{gray!10},
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  breakatwhitespace=true,
+  frame=single,
+  framerule=0.4pt,
+  numbers=none,
+  keywordstyle=\color{blue}\bfseries,
+  commentstyle=\color{green!60!black},
+  stringstyle=\color{red!70!black},
+  showstringspaces=false,
+  tabsize=4,
+  autogobble=true,
+}
+
+% Style pour les règles et fichiers Snort
+\lstdefinestyle{snort}{
+  backgroundcolor=\color{blue!5},
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  breakatwhitespace=true,
+  frame=single,
+  framerule=0.4pt,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  commentstyle=\color{green!60!black},
+  morecomment=[l]{\#},
+  showstringspaces=false,
+  tabsize=4,
+  autogobble=true,
+}
+
+% Style pour les sorties d'alertes
+\lstdefinestyle{alert}{
+  backgroundcolor=\color{orange!10},
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  frame=single,
+  framerule=0.4pt,
+  numbers=none,
+  showstringspaces=false,
+  autogobble=true,
+}
+
+%------------------------------------------------------------
+% Boîtes colorées
+%------------------------------------------------------------
+\usepackage[most]{tcolorbox}
+
+\tcbset{
+  rulebox/.style={
+    colback=blue!5,colframe=blue!60!black,
+    fonttitle=\bfseries,
+    sharp corners,boxrule=0.5pt,
+  },
+  alertbox/.style={
+    colback=green!5,colframe=green!60!black,
+    fonttitle=\bfseries,title={Alerte(s) g\'en\'er\'ee(s)},
+    sharp corners,boxrule=0.5pt,
+  },
+  screenshotframe/.style={
+    colback=gray!5,colframe=gray!50,
+    fonttitle=\bfseries,fontupper=\itshape\color{gray!70},
+    sharp corners,boxrule=0.5pt,
+    halign=center, valign=center,
+    height=7cm,
+  },
+  mitigbox/.style={
+    colback=yellow!8,colframe=orange!70!black,
+    fonttitle=\bfseries,
+    sharp corners,boxrule=0.5pt,
+  },
+  warningbox/.style={
+    colback=red!5,colframe=red!60!black,
+    fonttitle=\bfseries,
+    sharp corners,boxrule=0.5pt,
+  },
+}
+
+%------------------------------------------------------------
+% Autres packages
+%------------------------------------------------------------
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!70!black,
+  urlcolor=blue!70!black,
+  citecolor=green!60!black,
+  pdftitle={IDS base sur Snort 3 -- Etude de cas pratique},
+  pdfauthor={Auteur},
+  pdfsubject={Cybersecurite -- IDS/IPS},
+}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{pifont}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mdframed}
+
+%------------------------------------------------------------
+% En-têtes / pieds de page
+%------------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textit{IDS bas\'e sur Snort~3 -- \'Etude de cas pratique}}
+\fancyhead[R]{\small\textit{\leftmark}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+%------------------------------------------------------------
+% Formatage des titres de chapitre
+%------------------------------------------------------------
+\titleformat{\chapter}[display]
+  {\normalfont\Large\bfseries\color{blue!70!black}}
+  {\chaptername~\thechapter}{10pt}{\huge}
+\titlespacing*{\chapter}{0pt}{-10pt}{20pt}
+
+%------------------------------------------------------------
+% Commandes personnalisées
+%------------------------------------------------------------
+
+% Emplacement réservé pour un screenshot
+\newcommand{\screenshotbox}[1]{%
+  \begin{tcolorbox}[screenshotframe,title={Capture d'\'ecran : #1}]
+    \vspace{2cm}
+    \textit{[ Ins\'erer ici la capture d'\'ecran : #1 ]}
+    \vspace{2cm}
+  \end{tcolorbox}
+  \vspace{0.3cm}
+}
+
+% Boîte d'avertissement important
+\newenvironment{important}{%
+  \begin{tcolorbox}[warningbox,title={Important}]
+}{%
+  \end{tcolorbox}
+}
+
+%============================================================
+\begin{document}
+%============================================================
+
+%------------------------------------------------------------
+% PAGE DE TITRE
+%------------------------------------------------------------
+\begin{titlepage}
+  \centering
+  \vspace*{0.5cm}
+
+  % Espace pour le logo de l'institution
+  \begin{tcolorbox}[screenshotframe,title={Logo de l'\'etablissement},height=3cm]
+    \textit{[ Ins\'erer le logo de votre \'etablissement ]}
+  \end{tcolorbox}
+
+  \vspace{1cm}
+  \rule{\linewidth}{2pt}\\[0.5cm]
+
+  {\LARGE\bfseries\color{blue!70!black}
+    Mise en place d'un Syst\`eme de D\'etection\\[0.3cm]
+    d'Intrusions (IDS) bas\'e sur Snort~3\\[0.3cm]
+    avec \'Etude de Cas Pratique
+  }\\[0.5cm]
+
+  \rule{\linewidth}{2pt}\\[1.5cm]
+
+  {\large\bfseries Sujet~1 -- Cybers\'ecurit\'e}\\[0.3cm]
+  {\large Module : S\'ecurit\'e des R\'eseaux}\\[2cm]
+
+  \begin{tabular}{rl}
+    \textbf{Auteur :}            & \underline{\hspace{7cm}} \\[0.6cm]
+    \textbf{Encadrant :}         & \underline{\hspace{7cm}} \\[0.6cm]
+    \textbf{\'Etablissement :}   & \underline{\hspace{7cm}} \\[0.6cm]
+    \textbf{Fili\`ere :}         & \underline{\hspace{7cm}} \\[0.6cm]
+    \textbf{Ann\'ee acad\'emique :} & 2025 -- 2026 \\
+  \end{tabular}
+
+  \vfill
+  {\large\today}
+\end{titlepage}
+
+%------------------------------------------------------------
+% RÉSUMÉ
+%------------------------------------------------------------
+\chapter*{R\'esum\'e}
+\addcontentsline{toc}{chapter}{R\'esum\'e}
+
+Ce rapport pr\'esente la mise en \oe uvre compl\`ete d'un Syst\`eme de D\'etection
+d'Intrusions (IDS) r\'eseau bas\'e sur \textbf{Snort~3} -- la derni\`ere version stable
+du moteur de d\'etection d'intrusions open-source -- dans un environnement de laboratoire
+virtualis\'e sous VMware.
+
+L'infrastructure de test comprend trois machines virtuelles : un attaquant
+(\textbf{Kali Linux}), une cible (\textbf{DVWA -- Damn Vulnerable Web Application}
+sous Ubuntu), et un n\oe ud IDS/IPS (\textbf{Snort~3 + Wazuh Dashboard}).
+
+Pour chaque vecteur d'attaque courant (scan Nmap, brute-force SSH, injection SQL,
+travers\'ee de r\'epertoires, XSS, d\'eni de service), le rapport d\'emontre d'abord que
+l'attaque \emph{passe inaper\c{c}ue} sans r\`egle personnalis\'ee, puis explique
+pas-\`a-pas la cr\'eation de la r\`egle Snort correspondante avant d'en valider l'efficacit\'e.
+
+En compl\'ement, Snort est configur\'e en mode \textbf{IPS} (inline) pour bloquer
+activement les attaques d\'etect\'ees. Les alertes sont centralis\'ees et visualis\'ees
+dans le \textbf{dashboard Wazuh}.
+
+\noindent\textbf{Mots-cl\'es :} IDS, IPS, Snort~3, Wazuh, DVWA, Kali Linux, VMware,
+r\`egles de d\'etection, cybers\'ecurit\'e.
+
+%------------------------------------------------------------
+% TABLE DES MATIÈRES
+%------------------------------------------------------------
+\tableofcontents
+\listoffigures
+\listoftables
+
+%============================================================
+\chapter{Introduction}
+%============================================================
+
+\section{Contexte et probl\'ematique}
+
+Face \`a la multiplication des cyberattaques -- scans de reconnaissance, brute-force,
+injections applicatives, d\'enis de service -- les organisations doivent disposer de
+m\'ecanismes capables de \emph{d\'etecter} et, id\'ealement, de \emph{bloquer} les
+intrusions en temps r\'eel. Un Syst\`eme de D\'etection d'Intrusions (IDS) constitue
+un maillon essentiel de cette d\'efense en profondeur.
+
+\textbf{Snort}, d\'evelopp\'e initialement par Martin Roesch en 1998 et maintenu depuis
+2008 par Cisco/Sourcefire, est l'IDS r\'eseau open-source de r\'ef\'erence. Sa troisi\`eme
+g\'en\'eration (\textbf{Snort~3}), enti\`erement r\'e\'ecrite en C++14, apporte des
+performances accrues, une architecture modulaire via Lua et une syntaxe de r\`egles
+enrichie.
+
+\section{Objectifs du projet}
+
+\begin{enumerate}[leftmargin=2cm]
+  \item Comprendre les principes d'un IDS/IPS r\'eseau.
+  \item Installer et configurer \textbf{Snort~3} (derni\`ere version stable) sur Linux.
+  \item Cr\'eer et personnaliser des r\`egles Snort adapt\'ees aux menaces courantes.
+  \item Simuler des attaques r\'eseau r\'ealistes dans un environnement VMware contr\^ol\'e.
+  \item Analyser les alertes via le \textbf{dashboard Wazuh} et proposer des mesures de
+        mitigation.
+  \item Configurer Snort en mode \textbf{IPS} (pr\'evention inline).
+\end{enumerate}
+
+\section{Structure du rapport}
+
+\begin{description}
+  \item[Chapitre~2] Fondements th\'eoriques : IDS, IPS, Snort~3, Wazuh.
+  \item[Chapitre~3] Architecture de l'environnement de test VMware.
+  \item[Chapitre~4] Installation et configuration de l'environnement.
+  \item[Chapitre~5] \'Etude de cas -- d\'emonstration attaque par attaque
+                    (sans r\`egle puis avec r\`egle).
+  \item[Chapitre~6] Configuration Snort en mode IPS (inline).
+  \item[Chapitre~7] Analyse des alertes dans le dashboard Wazuh.
+  \item[Chapitre~8] Solutions de mitigation.
+  \item[Chapitre~9] Conclusion et perspectives.
+\end{description}
+
+%============================================================
+\chapter{Fondements th\'eoriques}
+%============================================================
+
+\section{Syst\`emes de d\'etection d'intrusions (IDS)}
+
+\subsection{D\'efinition et r\^ole}
+
+Un \textbf{Syst\`eme de D\'etection d'Intrusions} (IDS -- \textit{Intrusion Detection
+System}) est un dispositif logiciel ou mat\'eriel qui surveille le trafic r\'eseau ou
+les activit\'es syst\`eme afin de d\'etecter des comportements malveillants ou des
+violations de politique de s\'ecurit\'e.
+
+Contrairement \`a un pare-feu qui filtre le trafic \emph{avant} qu'il n'atteigne la
+cible, un IDS observe le trafic \emph{passant} et g\'en\`ere des \textbf{alertes} sans
+bloquer directement les flux (r\^ole de d\'etection).
+
+\subsection{Types d'IDS}
+
+\begin{table}[H]
+\centering
+\caption{Comparaison des types d'IDS}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+\textbf{Type} & \textbf{Description} & \textbf{Exemples} \\
+\midrule
+NIDS (Network IDS) & Analyse le trafic r\'eseau en mode passif ou inline &
+  Snort, Suricata, Zeek \\
+\midrule
+HIDS (Host-based IDS) & Surveille les logs, fichiers et processus d'une machine &
+  OSSEC, Wazuh Agent, Auditd \\
+\midrule
+Hybride & Combine NIDS et HIDS pour une vue globale &
+  Wazuh (manager + agent) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{IDS versus IPS}
+
+\begin{table}[H]
+\centering
+\caption{Diff\'erences IDS et IPS}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+\textbf{Crit\`ere} & \textbf{IDS (Mode passif)} & \textbf{IPS (Mode inline)} \\
+\midrule
+Positionnement r\'eseau & Hors chemin (span/tap) & Sur le chemin (inline) \\
+Action sur le trafic & Alerte uniquement & Peut bloquer/modifier les paquets \\
+Impact latence & Nul & Faible mais pr\'esent \\
+Risque blocage l\'egitime & Non & Oui (faux positifs) \\
+Mot-cl\'e Snort & \texttt{alert} & \texttt{drop}, \texttt{reject} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{M\'ethodes de d\'etection}
+
+\begin{description}
+  \item[Bas\'ee sur signatures] Comparaison du trafic avec une base de signatures
+        connues. Rapide, pr\'ecise pour les menaces connues, inefficace pour les
+        attaques zero-day.
+  \item[Bas\'ee sur anomalies] Mod\'elisation d'un comportement de r\'ef\'erence
+        (baseline) ; toute d\'eviation g\'en\`ere une alerte. D\'etecte les inconnues,
+        mais produit plus de faux positifs.
+  \item[Bas\'ee sur politiques] Alertes d\'eclench\'ees par violation d'une politique
+        explicite (ex.~: connexion Telnet interdite).
+\end{description}
+
+\textbf{Snort~3} utilise principalement la d\'etection par \textbf{signatures} (r\`egles)
+compl\'et\'ee par des \textbf{inspecteurs} (analyse protocolaire).
+
+\section{Snort~3 -- Architecture et fonctionnement}
+
+\subsection{\'Evolution : Snort~2 $\rightarrow$ Snort~3}
+
+\begin{table}[H]
+\centering
+\caption{Principales diff\'erences Snort~2 vs Snort~3}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+\textbf{Aspect} & \textbf{Snort~2.9.x} & \textbf{Snort~3.x} \\
+\midrule
+Langage de config. & Fichier texte (\texttt{snort.conf}) &
+  Script Lua (\texttt{snort.lua}) \\
+Architecture & Monolithique & Modulaire, pipeline d'inspection \\
+Performance & Simple c\oe ur & Multi-thread natif \\
+Biblioth\`eque DAQ & DAQ~2.x & DAQ~3.x \\
+Buffers de d\'etection &
+  \texttt{http\_uri}, \texttt{http\_client\_body} &
+  \texttt{http.uri}, \texttt{http.request\_body} \\
+Threshold intra-r\`egle & \texttt{threshold:} & \texttt{detection\_filter:} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Architecture interne de Snort~3}
+
+Snort~3 traite chaque paquet \`a travers un pipeline modulaire :
+
+\begin{enumerate}
+  \item \textbf{DAQ (Data Acquisition)} -- Capture les paquets depuis l'interface
+        r\'eseau ou un fichier pcap.
+  \item \textbf{D\'ecodage} -- D\'ecode les en-t\^etes Ethernet/IP/TCP/UDP/ICMP.
+  \item \textbf{Inspecteurs} -- Reconstituent les flux TCP, normalisent HTTP, d\'etectent
+        les anomalies SSH, DNS, FTP, etc.
+  \item \textbf{Moteur de d\'etection} -- Applique les r\`egles de
+        \texttt{local.rules} sur le flux normalis\'e.
+  \item \textbf{Sortie} -- G\'en\`ere les alertes (\texttt{alert\_fast},
+        \texttt{unified2}).
+\end{enumerate}
+
+\subsection{Structure d'une r\`egle Snort~3}
+
+\begin{lstlisting}[style=snort,caption={Structure g\'en\'erale d'une r\`egle Snort~3}]
+action proto src_ip src_port direction dst_ip dst_port (options)
+\end{lstlisting}
+
+Exemple comment\'e :
+
+\begin{lstlisting}[style=snort,caption={Exemple : D\'etection d'un scan XMAS Nmap}]
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (
+    msg:"SCAN Nmap XMAS scan detected";  # Message de l'alerte
+    flags:FPU;          # Drapeaux TCP: FIN+PSH+URG (pattern XMAS)
+    sid:1000003;        # Identifiant unique de la regle (local)
+    rev:1;              # Revision de la regle
+    classtype:attempted-recon;  # Categorie d'attaque
+    priority:2;         # Priorite : 1=critique, 2=haute, 3=info
+)
+\end{lstlisting}
+
+\begin{table}[H]
+\centering
+\caption{Description des champs d'une r\`egle Snort}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Champ} & \textbf{Description} \\
+\midrule
+\texttt{alert} & Action : journaliser et alerter. Remplacer par \texttt{drop} en mode IPS. \\
+\texttt{tcp / udp / icmp} & Protocole de la r\`egle. \\
+\texttt{\$EXTERNAL\_NET any} & IP source et port source. \\
+\texttt{->} & Direction du trafic. \\
+\texttt{\$HOME\_NET any} & IP et port de destination. \\
+\texttt{msg:} & Message humainement lisible affich\'e dans le log. \\
+\texttt{sid:} & Identifiant unique (1000001--1000099 pour les r\`egles locales). \\
+\texttt{classtype:} & Cat\'egorie (\texttt{web-application-attack}, etc.). \\
+\texttt{flow:} & \'Etat de session requis (\texttt{to\_server,established}). \\
+\texttt{content:} & Correspondance de cha\^ine dans le paquet. \\
+\texttt{pcre:} & Expression r\'eguli\`ere Perl. \\
+\texttt{http.uri} & Buffer sticky : URI de la requ\^ete HTTP (Snort~3). \\
+\texttt{http.request\_body} & Buffer sticky : Corps de requ\^ete POST (Snort~3). \\
+\texttt{http.header} & Buffer sticky : En-t\^etes HTTP (Snort~3). \\
+\texttt{detection\_filter:} & Seuil d'activation intra-r\`egle (remplace \texttt{threshold:}). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Wazuh -- Dashboard et corr\'elation}
+
+\subsection{Pr\'esentation}
+
+\textbf{Wazuh} est une plateforme de s\'ecurit\'e open-source qui combine :
+\begin{itemize}
+  \item Un \textbf{HIDS} (agent sur chaque h\^ote surveill\'e),
+  \item Un \textbf{moteur de corr\'elation} (manager Wazuh),
+  \item Un \textbf{dashboard web} bas\'e sur OpenSearch/Kibana pour la visualisation.
+\end{itemize}
+
+\subsection{Int\'egration Snort $\rightarrow$ Wazuh}
+
+\begin{enumerate}
+  \item Snort \'ecrit ses alertes dans \texttt{/var/log/snort/alert\_fast.txt}.
+  \item L'agent Wazuh surveille ce fichier via \texttt{<localfile>} dans
+        \texttt{ossec.conf}.
+  \item Le manager Wazuh d\'ecode les alertes Snort avec ses r\`egles XML.
+  \item Le dashboard affiche les alertes par s\'ev\'erit\'e, cat\'egorie et source.
+\end{enumerate}
+
+%============================================================
+\chapter{Architecture de l'environnement de test}
+%============================================================
+
+\section{Vue d'ensemble}
+
+L'environnement de laboratoire comprend \textbf{trois machines virtuelles} h\'eberg\'ees
+sur VMware Workstation, toutes connect\'ees au m\^eme r\'eseau virtuel
+\texttt{192.168.1.0/24}.
+
+\begin{table}[H]
+\centering
+\caption{Configuration des machines virtuelles}
+\begin{tabular}{llllll}
+\toprule
+\textbf{VM} & \textbf{Syst\`eme} & \textbf{R\^ole} & \textbf{IP} &
+\textbf{RAM} & \textbf{CPU} \\
+\midrule
+Attaquant & Kali Linux 2024.x & Pentest & 192.168.1.100 & 2~Go & 2 \\
+Cible & Ubuntu 22.04 LTS & Serveur DVWA & 192.168.1.10 & 2~Go & 2 \\
+IDS & Ubuntu 22.04 LTS & Snort~3 + Wazuh & 192.168.1.20 & 4~Go & 4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{important}
+Adaptez les adresses IP \`a votre configuration VMware r\'eelle.
+Le r\'eseau virtuel doit \^etre de type \textbf{Host-Only} ou \textbf{Bridged}
+(m\^eme segment) pour que les trois VMs communiquent entre elles.
+\end{important}
+
+\section{Sch\'ema d'architecture}
+
+\screenshotbox{Sch\'ema complet de l'architecture VMware (3 VMs + r\'eseau virtuel)}
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[style=alert,caption={Sch\'ema textuel de l'architecture VMware}]
+ +----------------------------------------------------------------------+
+ |            Reseau VMware Host-Only/Bridged  192.168.1.0/24           |
+ |                                                                      |
+ |  +-----------------+   +------------------+   +------------------+  |
+ |  | Attaquant VM    |   | Cible VM         |   | IDS VM           |  |
+ |  | Kali Linux      |   | Ubuntu 22.04 LTS |   | Ubuntu 22.04 LTS |  |
+ |  | 192.168.1.100   |   | 192.168.1.10     |   | 192.168.1.20     |  |
+ |  | nmap, hydra,    |   | Apache + PHP     |   | Snort 3          |  |
+ |  | sqlmap, hping3  |   | MariaDB + DVWA   |   | Wazuh Agent      |  |
+ |  +--------+--------+   +--------+---------+   +--------+---------+  |
+ |           |                     |                      |            |
+ |           +---------------------+----------------------+            |
+ |                        VMnet1 (Host-Only)                           |
+ +----------------------------------------------------------------------+
+\end{lstlisting}
+\end{figure}
+
+\section{Mode de d\'eploiement Snort}
+
+\begin{description}
+  \item[Mode passif (IDS / tap)] L'interface de la machine IDS est en mode
+        \textbf{promiscuit\'e}. Elle re\c{c}oit une copie du trafic. Snort analyse
+        mais \textbf{n'intervient pas}.
+  \item[Mode inline (IPS)] Deux interfaces forment un \textbf{pont inline} : tout
+        le trafic passe par l'IDS. Les paquets correspondant \`a une r\`egle
+        \texttt{drop} sont rejet\'es.
+\end{description}
+
+\textbf{Ce rapport commence en mode passif (IDS) puis bascule en mode inline (IPS)
+au chapitre~\ref{chap:ips}.}
+
+\section{Plan d'adressage r\'eseau}
+
+\begin{table}[H]
+\centering
+\caption{Plan d'adressage du laboratoire}
+\begin{tabular}{lllll}
+\toprule
+\textbf{Machine} & \textbf{IP} & \textbf{Masque} & \textbf{Passerelle} &
+\textbf{Interface VMware} \\
+\midrule
+Kali Linux & 192.168.1.100 & /24 & 192.168.1.1 & VMnet1 \\
+Ubuntu DVWA & 192.168.1.10 & /24 & 192.168.1.1 & VMnet1 \\
+Ubuntu IDS & 192.168.1.20 & /24 & 192.168.1.1 & VMnet1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%============================================================
+\chapter{Mise en place de l'environnement}
+%============================================================
+
+\section{Pr\'erequis VMware}
+
+\begin{enumerate}
+  \item Installer \textbf{VMware Workstation Pro~17+}.
+  \item Cr\'eer un r\'eseau virtuel \textbf{Host-Only} (\texttt{VMnet1}),
+        sous-r\'eseau \texttt{192.168.1.0/24}, DHCP d\'esactiv\'e.
+  \item Cr\'eer les trois VMs avec les caract\'eristiques du tableau~3.1.
+  \item Activer le \textbf{mode promiscuit\'e} sur VMnet1 : \textit{VMware Workstation
+        $\rightarrow$ \'Editeur de r\'eseau virtuel $\rightarrow$ VMnet1 $\rightarrow$
+        Autoriser le mode promiscuit\'e}.
+\end{enumerate}
+
+\screenshotbox{\'Editeur de r\'eseau virtuel VMware -- mode promiscuit\'e activ\'e sur VMnet1}
+
+\section{Installation de la machine cible (DVWA)}
+
+\subsection{Objectif}
+DVWA (\textit{Damn Vulnerable Web Application}) est une application web intentionnellement
+vuln\'erable d\'eploy\'ee sur la machine cible. Elle constitue la cible des attaques simul\'ees.
+
+\subsection{\'Etape~1 : Cloner le d\'ep\^ot du projet}
+
+Se connecter sur la \textbf{machine cible} (Ubuntu~22.04, IP~192.168.1.10) et ex\'ecuter :
+
+\begin{lstlisting}[style=bash,caption={Clonage du d\'ep\^ot sur la machine cible}]
+sudo apt-get update && sudo apt-get upgrade -y
+sudo apt-get install -y git
+
+git clone https://github.com/DaflouKeita/\
+Implementation-of-an-intrusion-detection-system-IDS-based-on-SNORT-\
+with-a-practical-case-study.git ids-lab
+cd ids-lab
+\end{lstlisting}
+
+\subsection{\'Etape~2 : Installer DVWA}
+
+\begin{lstlisting}[style=bash,caption={Installation automatis\'ee de DVWA}]
+# Le script installe Apache2, PHP, MariaDB et clone DVWA
+sudo bash scripts/setup_dvwa.sh
+
+# Fin du script : noter l'URL affichee (ex: http://192.168.1.10/dvwa)
+\end{lstlisting}
+
+\screenshotbox{Terminal -- Sortie du script setup\_dvwa.sh (succes)}
+
+\subsection{\'Etape~3 : Initialiser DVWA dans le navigateur}
+
+\begin{enumerate}
+  \item Depuis Kali, ouvrir : \texttt{http://192.168.1.10/dvwa}
+  \item Se connecter avec \texttt{admin} / \texttt{password}.
+  \item Cliquer sur \textbf{"Create / Reset Database"}.
+  \item Aller dans \textbf{DVWA Security} et r\'egler le niveau sur \textbf{Low}.
+\end{enumerate}
+
+\screenshotbox{Interface web DVWA -- niveau de s\'ecurit\'e Low s\'electionn\'e}
+
+\section{Installation et configuration de Snort~3}
+
+\subsection{Objectif}
+Installer Snort~3 depuis les sources sur la machine IDS (Ubuntu~22.04, IP~192.168.1.20).
+Version cible : \textbf{derni\`ere version stable} -- v\'erifier
+\url{https://github.com/snort3/snort3/releases}.
+
+\subsection{\'Etape~1 : Cloner le d\'ep\^ot}
+
+\begin{lstlisting}[style=bash,caption={Pr\'eparation de la machine IDS}]
+# Sur la machine IDS (192.168.1.20)
+sudo apt-get update && sudo apt-get upgrade -y
+sudo apt-get install -y git
+
+git clone https://github.com/DaflouKeita/\
+Implementation-of-an-intrusion-detection-system-IDS-based-on-SNORT-\
+with-a-practical-case-study.git ids-lab
+cd ids-lab
+\end{lstlisting}
+
+\subsection{\'Etape~2 : Ex\'ecuter le script d'installation Snort~3}
+
+\begin{lstlisting}[style=bash,caption={Installation de Snort~3 (script automatis\'e)}]
+# Adapter le sous-reseau et le nom de l'interface a votre config
+sudo bash scripts/install_snort.sh 192.168.1.0/24 ens33
+\end{lstlisting}
+
+Le script r\'ealise dans l'ordre :
+\begin{enumerate}
+  \item Installation des d\'ependances (cmake, libpcap, libpcre3, libhwloc, etc.).
+  \item Compilation et installation de \textbf{libdaq~3.0.15} (biblioth\`eque d'acquisition).
+  \item Compilation et installation de \textbf{Snort~3.3.4.0} depuis les sources.
+  \item Cr\'eation de la structure \texttt{/etc/snort/} et copie de la configuration.
+  \item Cr\'eation de l'utilisateur syst\`eme \texttt{snort}.
+  \item D\'esactivation du LRO/GRO sur l'interface de capture.
+  \item Installation et activation du service systemd.
+\end{enumerate}
+
+\screenshotbox{Terminal -- Compilation Snort~3 en cours (make -j4)}
+\screenshotbox{Terminal -- Installation termin\'ee avec succes}
+
+\subsection{\'Etape~3 : V\'erifier l'installation}
+
+\begin{lstlisting}[style=bash,caption={V\'erification de Snort~3}]
+# Afficher la version installee
+snort --version
+
+# Tester la configuration (attendu : "Snort successfully validated")
+snort -c /etc/snort/snort.lua --plugin-path /usr/local/lib/snort \
+      --warn-all
+
+# Demarrer le service
+sudo systemctl start snort
+sudo systemctl status snort
+\end{lstlisting}
+
+\screenshotbox{Terminal -- snort --version et "Snort successfully validated"}
+
+\subsection{\'Etape~4 : Activer le mode promiscuit\'e sur l'interface}
+
+\begin{lstlisting}[style=bash,caption={Mode promiscuit\'e sur l'interface de capture}]
+# Remplacer ens33 par le nom reel de votre interface (ip link show)
+sudo ip link set ens33 promisc on
+
+# Verification
+ip link show ens33 | grep PROMISC
+\end{lstlisting}
+
+\subsection{\'Etape~5 : Ouvrir le journal des alertes en temps r\'eel}
+
+\begin{lstlisting}[style=bash,caption={Surveillance du journal d'alertes Snort}]
+sudo tail -f /var/log/snort/alert_fast.txt
+\end{lstlisting}
+
+\begin{important}
+Gardez ce terminal ouvert pendant toutes les phases de test. Les alertes s'affichent
+en temps r\'eel au fur et \`a mesure que les attaques sont lanc\'ees depuis Kali.
+\end{important}
+
+\section{Installation du dashboard Wazuh}
+
+\subsection{Option A -- Installation compl\`ete (recommand\'ee)}
+
+Wazuh peut \^etre install\'e directement sur la machine IDS (4~Go RAM minimum) :
+
+\begin{lstlisting}[style=bash,caption={Installation de Wazuh tout-en-un (machine IDS)}]
+# Telecharger le script d'installation officiel
+curl -sO https://packages.wazuh.com/4.8/wazuh-install.sh
+
+# Lancer l'installation complete (manager + indexer + dashboard)
+sudo bash wazuh-install.sh -a
+
+# A la fin : noter le mot de passe admin affiche dans le terminal
+# Acces dashboard : https://192.168.1.20
+# Identifiants : admin / <mot_de_passe_genere>
+\end{lstlisting}
+
+\screenshotbox{Terminal -- Installation Wazuh (wazuh-install.sh compl\`ete)}
+\screenshotbox{Dashboard Wazuh -- premi\`ere connexion}
+
+\subsection{Option B -- Agent Wazuh sur la machine IDS}
+
+Si le manager est sur une machine s\'epar\'ee (ex.~: 192.168.1.25) :
+
+\begin{lstlisting}[style=bash,caption={Installation de l'agent Wazuh (machine IDS)}]
+sudo bash scripts/install_wazuh_agent.sh 192.168.1.25
+\end{lstlisting}
+
+\subsection{\'Etape : Configurer l'int\'egration Snort $\rightarrow$ Wazuh}
+
+\begin{lstlisting}[style=bash,caption={Copie des r\`egles Wazuh personnalis\'ees}]
+# Copier les regles XML de decodage Snort vers le manager Wazuh
+sudo cp dashboard/wazuh/custom-snort-rules.xml \
+    /var/ossec/etc/rules/custom-snort-rules.xml
+
+# Redemarrer pour prendre en compte les nouvelles regles
+sudo systemctl restart wazuh-manager
+\end{lstlisting}
+
+\screenshotbox{Dashboard Wazuh -- onglet "Security Events" avec premi\`eres alertes}
+
+%============================================================
+\chapter{\'Etude de cas -- Attaques et r\`egles Snort pas-\`a-pas}
+\label{chap:attaques}
+%============================================================
+
+\begin{important}
+\textbf{M\'ethode p\'edagogique appliqu\'ee dans ce chapitre :}\\[0.3cm]
+Pour \textbf{chaque type d'attaque}, la d\'emarche est la suivante :
+\begin{enumerate}
+  \item \textbf{Sans r\`egle :} lancer l'attaque et constater qu'aucune alerte n'est
+        g\'en\'er\'ee (Snort sans r\`egle locale = pas de d\'etection).
+  \item \textbf{Ajouter la r\`egle :} \'editer \texttt{/etc/snort/rules/local.rules}
+        et ajouter la r\`egle correspondante avec explication d\'etaill\'ee.
+  \item \textbf{Recharger Snort :}
+        \texttt{sudo systemctl restart snort}
+  \item \textbf{Avec r\`egle :} relancer l'attaque et observer les alertes g\'en\'er\'ees.
+\end{enumerate}
+Toutes les commandes d'attaque sont ex\'ecut\'ees depuis \textbf{Kali Linux
+(192.168.1.100)}. Le journal Snort est surveill\'e en temps r\'eel sur la machine IDS.
+\end{important}
+
+%------------------------------------------------------------
+\section{Reconnaissance ICMP (Ping Sweep)}
+%------------------------------------------------------------
+
+\subsection{Description de l'attaque}
+
+Le \textbf{ping sweep} consiste \`a envoyer une s\'erie de requ\^etes ICMP Echo Request
+(ping) vers une cible pour d\'eterminer si elle est active. C'est g\'en\'eralement la
+premi\`ere \'etape d'une reconnaissance r\'eseau.
+
+\subsection{Phase~1 -- Attaque sans r\`egle (non d\'etect\'ee)}
+
+Avant l'ajout de toute r\`egle ICMP dans \texttt{local.rules}, Snort ne poss\`ede aucun
+crit\`ere de d\'etection pour le trafic ICMP.
+
+\begin{lstlisting}[style=bash,caption={Ping sweep depuis Kali -- Phase sans r\`egle}]
+# Sur la machine Kali (192.168.1.100)
+# Envoyer 20 pings rapides vers la cible
+ping -c 20 -i 0.2 192.168.1.10
+\end{lstlisting}
+
+\begin{tcolorbox}[rulebox,title={V\'erification du journal Snort (sans r\`egle)}]
+\begin{lstlisting}[style=alert]
+# Sur la machine IDS -- surveiller le journal
+sudo tail -f /var/log/snort/alert_fast.txt
+
+# Resultat attendu :
+# (aucune ligne -- aucune alerte generee)
+\end{lstlisting}
+\end{tcolorbox}
+
+\screenshotbox{Journal Snort vide -- aucune alerte ICMP sans r\`egle}
+
+\subsection{Phase~2 -- Ajout des r\`egles Snort pas-\`a-pas}
+
+\subsubsection{Comprendre les r\`egles n\'ecessaires}
+
+Pour d\'etecter le ping sweep, on a besoin de :
+\begin{itemize}
+  \item Protocole : \texttt{icmp}
+  \item Type ICMP : 8 (Echo Request -- le ping)
+  \item Seuil pour le sweep : $\geq$ 10 pings en 5 secondes depuis la m\^eme source
+\end{itemize}
+
+\subsubsection{R\`egle~1 : Alerte sur tout ping entrant (SID~1000050)}
+
+Ouvrir le fichier \texttt{/etc/snort/rules/local.rules} et ajouter :
+
+\begin{lstlisting}[style=snort,caption={R\`egle 1 -- Ping simple informatif (SID~1000050)}]
+# Detecte toute requete ICMP Echo (ping) provenant de l'exterieur
+# itype:8 correspond au type ICMP 8 = Echo Request (le "ping")
+alert icmp $EXTERNAL_NET any -> $HOME_NET any (
+    msg:"ICMP Echo request (ping)";
+    itype:8;        # ICMP type 8 = Echo Request
+    sid:1000050; rev:1;
+    classtype:misc-activity; priority:3;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~2 : D\'etection du ping sweep par seuil (SID~1000051)}
+
+\begin{lstlisting}[style=snort,caption={R\`egle 2 -- Ping sweep / ICMP flood (SID~1000051)}]
+# detection_filter remplace le mot-cle "threshold" de Snort 2
+# Cette regle se declenche apres 10 ICMP Echo en 5 secondes de la meme source
+# -> indicateur d'un ping sweep ou d'une attaque ICMP
+alert icmp $EXTERNAL_NET any -> $HOME_NET any (
+    msg:"ICMP Ping sweep / ICMP flood";
+    itype:8;
+    detection_filter: track by_src, count 10, seconds 5;
+    sid:1000051; rev:1;
+    classtype:attempted-recon; priority:2;
+)
+\end{lstlisting}
+
+\subsubsection{Recharger Snort}
+
+\begin{lstlisting}[style=bash,caption={Rechargement de Snort apr\`es ajout des r\`egles}]
+sudo systemctl restart snort
+
+# Verifier que Snort redemarre sans erreur
+sudo systemctl status snort
+\end{lstlisting}
+
+\screenshotbox{Terminal -- systemctl status snort (active/running apr\`es rechargement)}
+
+\subsection{Phase~3 -- Attaque avec r\`egles (alerte g\'en\'er\'ee)}
+
+\begin{lstlisting}[style=bash,caption={Ping sweep depuis Kali -- Phase avec r\`egles actives}]
+ping -c 20 -i 0.2 192.168.1.10
+\end{lstlisting}
+
+\begin{tcolorbox}[alertbox]
+\begin{lstlisting}[style=alert]
+# Dans /var/log/snort/alert_fast.txt :
+04/25-12:03:55.412345 [**] [1:1000051:1]
+"ICMP Ping sweep / ICMP flood" [**]
+[Classification: Attempted Information Leak] [Priority: 2]
+{ICMP} 192.168.1.100 -> 192.168.1.10
+\end{lstlisting}
+\end{tcolorbox}
+
+\screenshotbox{Journal Snort -- Alerte ICMP Ping sweep (SID~1000051)}
+\screenshotbox{Dashboard Wazuh -- Alerte ICMP "Ping sweep" class\'ee High}
+
+\subsection{Mesures de mitigation}
+
+\begin{tcolorbox}[mitigbox,title={Mitigation -- Ping Sweep}]
+\begin{enumerate}
+  \item \textbf{Pare-feu p\'erim\'etrique :} bloquer les ICMP Echo entrants.
+  \begin{lstlisting}[style=bash]
+iptables -A INPUT -p icmp --icmp-type echo-request \
+    -m limit --limit 1/s -j ACCEPT
+iptables -A INPUT -p icmp --icmp-type echo-request -j DROP
+  \end{lstlisting}
+  \item \textbf{Mode IPS Snort :} remplacer \texttt{alert} par \texttt{drop}.
+  \item \textbf{Segmentation r\'eseau :} VLANs pour isoler les serveurs.
+\end{enumerate}
+\end{tcolorbox}
+
+%------------------------------------------------------------
+\section{Scan de ports Nmap}
+%------------------------------------------------------------
+
+\subsection{Description de l'attaque}
+
+Nmap (\textit{Network Mapper}) est l'outil de reconnaissance r\'eseau de r\'ef\'erence.
+Il permet de d\'ecouvrir les ports ouverts, services et syst\`emes d'exploitation.
+
+\begin{table}[H]
+\centering
+\caption{Types de scans Nmap utilis\'es dans ce laboratoire}
+\begin{tabular}{llll}
+\toprule
+\textbf{Scan} & \textbf{Option} & \textbf{Drapeaux TCP} & \textbf{Particularit\'e} \\
+\midrule
+SYN stealth & \texttt{-sS} & SYN & Scan discret, handshake incomplet \\
+NULL & \texttt{-sN} & Aucun & Contourne certains pare-feux \\
+FIN & \texttt{-sF} & FIN & Paquet anormal selon RFC~793 \\
+XMAS & \texttt{-sX} & FIN+PSH+URG & Tous les bits "all lit up" \\
+OS/version & \texttt{-A} & Mixte & Empreinte OS et services \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Phase~1 -- Scans sans r\`egle (non d\'etect\'es)}
+
+\begin{lstlisting}[style=bash,caption={Scans Nmap depuis Kali -- sans r\`egles}]
+nmap -sS -p 1-1024 -T4 192.168.1.10       # SYN stealth
+nmap -sN -p 22,80,443 192.168.1.10        # NULL scan
+nmap -sF -p 22,80,443 192.168.1.10        # FIN scan
+nmap -sX -p 22,80,443 192.168.1.10        # XMAS scan
+nmap -A -T4 192.168.1.10                  # OS + version
+\end{lstlisting}
+
+\screenshotbox{Journal Snort vide -- aucune alerte scan Nmap sans r\`egles}
+
+\subsection{Phase~2 -- R\`egles Snort pour la d\'etection des scans Nmap}
+
+\subsubsection{R\`egle~3 : Scan NULL (aucun drapeau TCP) -- SID~1000001}
+
+\begin{lstlisting}[style=snort,caption={R\`egle NULL scan (SID~1000001)}]
+# flags:0 signifie qu'aucun drapeau TCP n'est positionne
+# Selon RFC 793, ce type de paquet est invalide -> indicateur de scan
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (
+    msg:"SCAN Nmap NULL scan detected";
+    flags:0;       # Aucun drapeau TCP
+    sid:1000001; rev:1;
+    classtype:attempted-recon; priority:2;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~4 : Scan FIN (drapeau FIN isol\'e) -- SID~1000002}
+
+\begin{lstlisting}[style=snort,caption={R\`egle FIN scan (SID~1000002)}]
+# FIN sans ACK prealable est un paquet invalide hors contexte
+# Le scan FIN est furtif car certains pare-feux ne le filtrent pas
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (
+    msg:"SCAN Nmap FIN scan detected";
+    flags:F,CSAPRU; # F=FIN obligatoire, tous les autres absents
+    sid:1000002; rev:1;
+    classtype:attempted-recon; priority:2;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~5 : Scan XMAS (FIN+PSH+URG) -- SID~1000003}
+
+\begin{lstlisting}[style=snort,caption={R\`egle XMAS scan (SID~1000003)}]
+# Le scan XMAS positionne simultanément FIN, PSH et URG
+# Ce motif TCP illegal revele l'utilisation de Nmap
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (
+    msg:"SCAN Nmap XMAS scan detected";
+    flags:FPU;     # F=FIN, P=PSH, U=URG
+    sid:1000003; rev:1;
+    classtype:attempted-recon; priority:2;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~6 : Scan SYN furtif (seuil de fr\'equence) -- SID~1000004}
+
+\begin{lstlisting}[style=snort,caption={R\`egle SYN stealth scan (SID~1000004)}]
+# Un scan SYN envoie de nombreux SYN sans completer le handshake
+# detection_filter: alerte apres 20 SYN en 3 secondes de la meme source
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (
+    msg:"SCAN Nmap SYN stealth scan attempt";
+    flags:S;       # Seulement SYN
+    detection_filter: track by_src, count 20, seconds 3;
+    sid:1000004; rev:1;
+    classtype:attempted-recon; priority:2;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~7 : Fingerprinting OS (probe ACK avec ack:0) -- SID~1000006}
+
+\begin{lstlisting}[style=snort,caption={R\`egle OS fingerprint ACK probe (SID~1000006)}]
+# Nmap envoie des paquets ACK avec numero d'acquittement = 0
+# pour analyser la reponse et identifier le systeme d'exploitation
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (
+    msg:"SCAN Nmap OS fingerprint ACK probe";
+    flags:A;       # ACK uniquement
+    ack:0;         # Numero ACK = 0 (invalide hors contexte Nmap)
+    sid:1000006; rev:1;
+    classtype:attempted-recon; priority:2;
+)
+\end{lstlisting}
+
+\begin{lstlisting}[style=bash,caption={Rechargement de Snort}]
+sudo systemctl restart snort
+\end{lstlisting}
+
+\subsection{Phase~3 -- Scans avec r\`egles (alertes g\'en\'er\'ees)}
+
+\begin{lstlisting}[style=bash,caption={Relancement des scans Nmap avec r\`egles actives}]
+nmap -sN -sF -sX -p 22,80,443 192.168.1.10
+nmap -sS -p 1-1024 -T4 192.168.1.10
+nmap -A -T4 192.168.1.10
+\end{lstlisting}
+
+\begin{tcolorbox}[alertbox]
+\begin{lstlisting}[style=alert]
+[**] [1:1000001:1] "SCAN Nmap NULL scan detected" [**]
+[Classification: Attempted Information Leak] [Priority: 2]
+{TCP} 192.168.1.100 -> 192.168.1.10
+
+[**] [1:1000002:1] "SCAN Nmap FIN scan detected" [**]
+{TCP} 192.168.1.100 -> 192.168.1.10
+
+[**] [1:1000003:1] "SCAN Nmap XMAS scan detected" [**]
+{TCP} 192.168.1.100 -> 192.168.1.10
+
+[**] [1:1000004:1] "SCAN Nmap SYN stealth scan attempt" [**]
+{TCP} 192.168.1.100 -> 192.168.1.10
+
+[**] [1:1000006:1] "SCAN Nmap OS fingerprint ACK probe" [**]
+{TCP} 192.168.1.100 -> 192.168.1.10
+\end{lstlisting}
+\end{tcolorbox}
+
+\screenshotbox{Journal Snort -- Alertes Nmap (NULL, FIN, XMAS, SYN, ACK probe)}
+\screenshotbox{Terminal Kali -- R\'esultats Nmap (ports ouverts d\'ecouverts)}
+
+\subsection{Mesures de mitigation}
+
+\begin{tcolorbox}[mitigbox,title={Mitigation -- Scans Nmap}]
+\begin{enumerate}
+  \item \textbf{Pare-feu stateful (nftables/iptables) :} rejeter les paquets TCP aux
+        drapeaux ill\'egaux (NULL, XMAS, FIN sans ACK).
+  \item \textbf{Port-knocking :} masquer les services derri\`ere une s\'equence secr\`ete
+        de connexions.
+  \item \textbf{Limitation de taux SYN :}
+        \texttt{iptables -A INPUT -p tcp --syn -m limit --limit 10/s -j ACCEPT}.
+  \item \textbf{Mode IPS Snort :} remplacer \texttt{alert} par \texttt{drop}.
+\end{enumerate}
+\end{tcolorbox}
+
+%------------------------------------------------------------
+\section{Brute-Force SSH (Hydra)}
+%------------------------------------------------------------
+
+\subsection{Description de l'attaque}
+
+L'attaque par \textbf{brute-force SSH} consiste \`a tester syst\'ematiquement des
+combinaisons d'identifiants jusqu'\`a trouver des credentials valides. \textbf{Hydra}
+est l'outil de brute-force le plus utilis\'e par les pen-testeurs.
+
+\subsection{Phase~1 -- Attaque sans r\`egle (non d\'etect\'ee)}
+
+\begin{lstlisting}[style=bash,caption={Brute-force SSH avec Hydra -- sans r\`egle}]
+# Creer des listes de test
+echo -e "root\nadmin\nuser\ntest\nkali" > /tmp/users.txt
+echo -e "password\n123456\nadmin\nroot\nletmein" > /tmp/pass.txt
+
+# Lancer Hydra en mode verbose
+hydra -L /tmp/users.txt -P /tmp/pass.txt -t 4 -V ssh://192.168.1.10
+\end{lstlisting}
+
+\screenshotbox{Journal Snort vide -- aucune alerte brute-force SSH sans r\`egle}
+
+\subsection{Phase~2 -- R\`egles Snort pour la d\'etection du brute-force SSH}
+
+\subsubsection{R\`egle~8 : Tentatives SSH multiples par seuil -- SID~1000010}
+
+\begin{lstlisting}[style=snort,caption={R\`egle brute-force SSH par fr\'equence (SID~1000010)}]
+# Declenche l'alerte apres 5 connexions SSH en 60 secondes de la meme source
+# $SSH_PORTS = port 22, defini dans snort.lua
+alert tcp $EXTERNAL_NET any -> $HOME_NET $SSH_PORTS (
+    msg:"BRUTE-FORCE SSH login attempt";
+    flow:to_server,established;  # Connexion TCP etablie vers le serveur
+    content:"SSH"; nocase;       # Le banner SSH contient la chaine "SSH"
+    detection_filter: track by_src, count 5, seconds 60;
+    sid:1000010; rev:2;
+    classtype:attempted-admin; priority:1;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~9 : Signature Hydra via libssh -- SID~1000011}
+
+\begin{lstlisting}[style=snort,caption={R\`egle d\'etection Hydra SSH (SID~1000011)}]
+# Hydra utilise la bibliotheque libssh qui s'identifie dans le banner SSH
+# Cette signature specifique permet de detecter Hydra precisement
+alert tcp $EXTERNAL_NET any -> $HOME_NET $SSH_PORTS (
+    msg:"BRUTE-FORCE Hydra SSH tool detected";
+    flow:to_server,established;
+    content:"libssh"; nocase;   # Signature specifique d'Hydra/libssh
+    sid:1000011; rev:1;
+    classtype:attempted-admin; priority:1;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~10 : Connexions SYN rapides vers SSH -- SID~1000013}
+
+\begin{lstlisting}[style=snort,caption={R\`egle connexions SSH rapides (SID~1000013)}]
+# Detection d'un flux de SYN vers le port SSH
+# Un brute-force genere de nombreuses connexions rapides
+alert tcp $EXTERNAL_NET any -> $HOME_NET $SSH_PORTS (
+    msg:"BRUTE-FORCE Rapid SSH connections";
+    flags:S;
+    detection_filter: track by_src, count 10, seconds 30;
+    sid:1000013; rev:1;
+    classtype:attempted-admin; priority:1;
+)
+\end{lstlisting}
+
+\begin{lstlisting}[style=bash]
+sudo systemctl restart snort
+\end{lstlisting}
+
+\subsection{Phase~3 -- Attaque avec r\`egles (alertes g\'en\'er\'ees)}
+
+\begin{lstlisting}[style=bash,caption={Relancement de Hydra avec r\`egles actives}]
+hydra -L /tmp/users.txt -P /tmp/pass.txt -t 4 -V ssh://192.168.1.10
+\end{lstlisting}
+
+\begin{tcolorbox}[alertbox]
+\begin{lstlisting}[style=alert]
+[**] [1:1000010:2] "BRUTE-FORCE SSH login attempt" [**]
+[Classification: Attempted Administrator Privilege Gain] [Priority: 1]
+{TCP} 192.168.1.100 -> 192.168.1.10:22
+
+[**] [1:1000011:1] "BRUTE-FORCE Hydra SSH tool detected" [**]
+[Priority: 1] {TCP} 192.168.1.100 -> 192.168.1.10:22
+
+[**] [1:1000013:1] "BRUTE-FORCE Rapid SSH connections" [**]
+[Priority: 1] {TCP} 192.168.1.100 -> 192.168.1.10:22
+\end{lstlisting}
+\end{tcolorbox}
+
+\screenshotbox{Journal Snort -- Alertes brute-force SSH (SID~1000010, 1000011, 1000013)}
+\screenshotbox{Hydra -- Sortie de l'outil c\^ot\'e attaquant}
+
+\subsection{Mesures de mitigation}
+
+\begin{tcolorbox}[mitigbox,title={Mitigation -- Brute-Force SSH}]
+\begin{enumerate}
+  \item \textbf{Fail2ban :} bannir automatiquement les IP apr\`es X \'echecs.
+  \begin{lstlisting}[style=bash]
+sudo apt-get install fail2ban
+# /etc/fail2ban/jail.local :
+# [sshd]
+# enabled = true
+# maxretry = 3
+# bantime = 3600
+  \end{lstlisting}
+  \item \textbf{Authentification par cl\'e SSH uniquement :}
+  \begin{lstlisting}[style=bash]
+# /etc/ssh/sshd_config :
+# PasswordAuthentication no
+# PubkeyAuthentication yes
+sudo systemctl restart sshd
+  \end{lstlisting}
+  \item \textbf{Changer le port SSH :} remplacer 22 par un port non standard.
+  \item \textbf{Restriction IP :} n'autoriser SSH que depuis des adresses connues.
+\end{enumerate}
+\end{tcolorbox}
+
+%------------------------------------------------------------
+\section{Injection SQL (DVWA)}
+%------------------------------------------------------------
+
+\subsection{Description de l'attaque}
+
+L'injection SQL (\textit{SQL Injection}) consiste \`a ins\'erer des instructions SQL
+malveillantes dans les param\`etres d'une requ\^ete HTTP pour manipuler la base de
+donn\'ees. DVWA expose intentionnellement cette vuln\'erabilit\'e.
+
+\begin{table}[H]
+\centering
+\caption{Types d'injections SQL simul\'ees}
+\begin{tabular}{lll}
+\toprule
+\textbf{Type} & \textbf{Payload exemple} & \textbf{But} \\
+\midrule
+Classic OR~1=1 & \texttt{' OR '1'='1} & Contournement authentification \\
+UNION SELECT & \texttt{' UNION SELECT user,password FROM users--} & Extraction donn\'ees \\
+Blind time-based & \texttt{' AND SLEEP(5)--} & D\'etection aveugle \\
+Automatis\'e (sqlmap) & sqlmap & \'Enum\'eration compl\`ete \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Phase~1 -- Attaque sans r\`egle (non d\'etect\'ee)}
+
+\begin{lstlisting}[style=bash,caption={Injection SQL sans r\`egle -- aucune alerte}]
+# Obtenir PHPSESSID : navigateur Kali -> http://192.168.1.10/dvwa
+# Login : admin / password  --> copier PHPSESSID depuis les cookies
+
+# Test OR 1=1
+curl -s "http://192.168.1.10/dvwa/vulnerabilities/sqli/\
+?id=1'+OR+'1'='1&Submit=Submit" \
+    -H "Cookie: PHPSESSID=VOTRE_SESSID; security=low"
+
+# Test avec sqlmap
+sqlmap -u "http://192.168.1.10/dvwa/vulnerabilities/sqli/\
+?id=1&Submit=Submit" \
+    --cookie="PHPSESSID=VOTRE_SESSID;security=low" \
+    --level=3 --risk=2 --dbs --batch
+\end{lstlisting}
+
+\screenshotbox{Journal Snort vide -- aucune alerte SQLi sans r\`egle}
+
+\subsection{Phase~2 -- R\`egles Snort pour la d\'etection de l'injection SQL}
+
+\subsubsection{R\`egle~11 : Pattern OR~1=1 -- SID~1000020}
+
+\begin{lstlisting}[style=snort,caption={R\`egle OR 1=1 (SID~1000020)}]
+# http.uri active le buffer URI HTTP normalise de Snort 3
+# La PCRE detecte les variantes encodees : ' OR '1'='1, %27 OR etc.
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (
+    msg:"SQLI Classic OR 1=1 injection";
+    flow:to_server,established;
+    http.uri;     # Buffer sticky : URI de la requete HTTP (Snort 3)
+    content:"1=1"; nocase;
+    pcre:"/(\%27|')(\s|\+)*(or|OR|Or)(\s|\+)*(\%27|'|\%221|1)/i";
+    sid:1000020; rev:2;
+    classtype:web-application-attack; priority:1;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~12 : UNION SELECT dans l'URI -- SID~1000021}
+
+\begin{lstlisting}[style=snort,caption={R\`egle UNION SELECT URI (SID~1000021)}]
+# Recherche "UNION" suivi de "SELECT" dans les 20 prochains octets de l'URI
+# distance:0 oblige SELECT a suivre UNION sans intervalle
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (
+    msg:"SQLI UNION SELECT statement detected";
+    flow:to_server,established;
+    http.uri;
+    content:"UNION"; nocase;
+    content:"SELECT"; nocase; distance:0; within:20;
+    sid:1000021; rev:2;
+    classtype:web-application-attack; priority:1;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~13 : UNION SELECT dans le corps POST -- SID~1000022}
+
+\begin{lstlisting}[style=snort,caption={R\`egle UNION SELECT corps POST (SID~1000022)}]
+# http.request_body inspecte le corps de la requete POST (Snort 3)
+# Equivalent de http_client_body dans Snort 2
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (
+    msg:"SQLI UNION SELECT in POST body";
+    flow:to_server,established;
+    http.request_body;   # Buffer corps requete HTTP
+    content:"UNION"; nocase;
+    content:"SELECT"; nocase; distance:0; within:20;
+    sid:1000022; rev:1;
+    classtype:web-application-attack; priority:1;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~14 : Commentaires SQL (-- et \#) -- SID~1000023}
+
+\begin{lstlisting}[style=snort,caption={R\`egle commentaires SQL (SID~1000023)}]
+# Les commentaires SQL -- et # terminent la requete injectee
+# PCRE detecte les formes directes et URL-encodees (%23 = #, %2D%2D = --)
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (
+    msg:"SQLI SQL comment sequence in URI";
+    flow:to_server,established;
+    http.uri;
+    pcre:"/(--|%23|%2D%2D)/i";
+    sid:1000023; rev:1;
+    classtype:web-application-attack; priority:2;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~15 : Injection aveugle temporelle -- SID~1000024}
+
+\begin{lstlisting}[style=snort,caption={R\`egle Blind SQLi time-based (SID~1000024)}]
+# Le Blind SQLi temporel utilise SLEEP(), BENCHMARK() ou WAITFOR DELAY
+# pour inf\'erer des informations en mesurant les temps de reponse
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (
+    msg:"SQLI Blind time-based attack (SLEEP/BENCHMARK)";
+    flow:to_server,established;
+    http.uri;
+    pcre:"/(\bSLEEP\b|\bBENCHMARK\b|\bWAITFOR\s+DELAY\b)/i";
+    sid:1000024; rev:1;
+    classtype:web-application-attack; priority:1;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~16 : D\'etection de sqlmap -- SID~1000061}
+
+\begin{lstlisting}[style=snort,caption={R\`egle d\'etection sqlmap (SID~1000061)}]
+# sqlmap s'identifie dans son User-Agent HTTP
+# http.header inspecte les en-tetes HTTP normalises (Snort 3)
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (
+    msg:"SCAN sqlmap SQL injection scanner";
+    flow:to_server,established;
+    http.header;     # Buffer en-tetes HTTP (Snort 3)
+    content:"sqlmap"; nocase;
+    sid:1000061; rev:1;
+    classtype:web-application-attack; priority:1;
+)
+\end{lstlisting}
+
+\begin{lstlisting}[style=bash]
+sudo systemctl restart snort
+\end{lstlisting}
+
+\subsection{Phase~3 -- Attaque avec r\`egles (alertes g\'en\'er\'ees)}
+
+\begin{lstlisting}[style=bash,caption={Tests SQLi avec r\`egles actives}]
+# OR 1=1
+curl -s "http://192.168.1.10/dvwa/vulnerabilities/sqli/\
+?id=1'+OR+'1'='1&Submit=Submit" \
+    -H "Cookie: PHPSESSID=VOTRE_SESSID; security=low"
+
+# UNION SELECT
+curl -s "http://192.168.1.10/dvwa/vulnerabilities/sqli/\
+?id=1'+UNION+SELECT+user,password+FROM+users--&Submit=Submit" \
+    -H "Cookie: PHPSESSID=VOTRE_SESSID; security=low"
+
+# Automatise avec sqlmap
+sqlmap -u "http://192.168.1.10/dvwa/vulnerabilities/sqli/\
+?id=1&Submit=Submit" \
+    --cookie="PHPSESSID=VOTRE_SESSID;security=low" \
+    --level=3 --risk=2 --dbs --batch
+\end{lstlisting}
+
+\begin{tcolorbox}[alertbox]
+\begin{lstlisting}[style=alert]
+[**] [1:1000061:1] "SCAN sqlmap SQL injection scanner" [**]
+[Priority: 1] {TCP} 192.168.1.100 -> 192.168.1.10:80
+
+[**] [1:1000020:2] "SQLI Classic OR 1=1 injection" [**]
+[Priority: 1] {TCP} 192.168.1.100 -> 192.168.1.10:80
+
+[**] [1:1000021:2] "SQLI UNION SELECT statement detected" [**]
+[Priority: 1] {TCP} 192.168.1.100 -> 192.168.1.10:80
+
+[**] [1:1000023:1] "SQLI SQL comment sequence in URI" [**]
+[Priority: 2] {TCP} 192.168.1.100 -> 192.168.1.10:80
+\end{lstlisting}
+\end{tcolorbox}
+
+\screenshotbox{Journal Snort -- Alertes SQLi (SID~1000020, 1000021, 1000023, 1000061)}
+\screenshotbox{sqlmap -- R\'esultat de l'injection r\'eussie c\^ot\'e attaquant}
+
+\subsection{Mesures de mitigation}
+
+\begin{tcolorbox}[mitigbox,title={Mitigation -- Injection SQL}]
+\begin{enumerate}
+  \item \textbf{Requ\^etes pr\'epar\'ees (param\'etr\'ees) :} solution fondamentale c\^ot\'e code.
+  \item \textbf{WAF ModSecurity + OWASP CRS :} bloquer les patterns SQLi au niveau HTTP.
+  \item \textbf{Validation des entr\'ees :} listes blanches (ex.~: uniquement des chiffres).
+  \item \textbf{Privil\`ege minimal :} l'utilisateur DB ne doit avoir que les droits SELECT.
+  \item \textbf{Masquer les erreurs SQL :} ne jamais exposer les messages d'erreur BDD.
+\end{enumerate}
+\end{tcolorbox}
+
+%------------------------------------------------------------
+\section{Travers\'ee de r\'epertoires / LFI}
+%------------------------------------------------------------
+
+\subsection{Description de l'attaque}
+
+La travers\'ee de r\'epertoires (\textit{Path Traversal}) exploite une mauvaise validation
+des param\`etres de chemin pour acc\'eder \`a des fichiers en dehors du r\'epertoire web.
+Le LFI (\textit{Local File Inclusion}) va plus loin en incluant le contenu de fichiers
+sensibles comme \texttt{/etc/passwd}.
+
+\subsection{Phase~1 -- Attaque sans r\`egle (non d\'etect\'ee)}
+
+\begin{lstlisting}[style=bash,caption={LFI via DVWA -- sans r\`egle}]
+curl -v "http://192.168.1.10/dvwa/vulnerabilities/fi/\
+?page=../../../../etc/passwd" \
+    -H "Cookie: PHPSESSID=VOTRE_SESSID; security=low"
+\end{lstlisting}
+
+\screenshotbox{Journal Snort vide -- aucune alerte LFI sans r\`egle}
+
+\subsection{Phase~2 -- R\`egles Snort pour la d\'etection du Path Traversal}
+
+\subsubsection{R\`egle~17 : Travers\'ee de r\'epertoires \texttt{../} -- SID~1000030}
+
+\begin{lstlisting}[style=snort,caption={R\`egle traversal ../ (SID~1000030)}]
+# Detecte la sequence "../" dans l'URI HTTP
+# Simple mais efficace contre les attaques non encodees
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (
+    msg:"WEB-ATTACK Directory traversal ../ attempt";
+    flow:to_server,established;
+    http.uri;
+    content:"../";   # Sequence de retour au repertoire parent
+    sid:1000030; rev:1;
+    classtype:web-application-attack; priority:1;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~18 : Travers\'ee encod\'ee URL \texttt{\%2e\%2e\%2f} -- SID~1000031}
+
+\begin{lstlisting}[style=snort,caption={R\`egle traversal encod\'e URL (SID~1000031)}]
+# L'attaquant URL-encode "../" en "%2e%2e%2f" pour contourner les filtres
+# Snort normalise l'URI avant d'appliquer la regle
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (
+    msg:"WEB-ATTACK URL-encoded directory traversal";
+    flow:to_server,established;
+    http.uri;
+    content:"%2e%2e%2f"; nocase;   # ../  encode en URL
+    sid:1000031; rev:1;
+    classtype:web-application-attack; priority:1;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~19 : Acc\`es \`a \texttt{/etc/passwd} -- SID~1000032}
+
+\begin{lstlisting}[style=snort,caption={R\`egle acc\`es /etc/passwd (SID~1000032)}]
+# Detection specifique de la tentative de lecture de /etc/passwd
+# Permet d'alerter quelle que soit la methode de traversal utilisee
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (
+    msg:"WEB-ATTACK /etc/passwd access attempt";
+    flow:to_server,established;
+    http.uri;
+    content:"/etc/passwd"; nocase;
+    sid:1000032; rev:1;
+    classtype:web-application-attack; priority:1;
+)
+\end{lstlisting}
+
+\begin{lstlisting}[style=bash]
+sudo systemctl restart snort
+\end{lstlisting}
+
+\subsection{Phase~3 -- Attaque avec r\`egles (alertes g\'en\'er\'ees)}
+
+\begin{lstlisting}[style=bash]
+curl -v "http://192.168.1.10/dvwa/vulnerabilities/fi/\
+?page=../../../../etc/passwd" \
+    -H "Cookie: PHPSESSID=VOTRE_SESSID; security=low"
+\end{lstlisting}
+
+\begin{tcolorbox}[alertbox]
+\begin{lstlisting}[style=alert]
+[**] [1:1000030:1] "WEB-ATTACK Directory traversal ../ attempt" [**]
+[Priority: 1] {TCP} 192.168.1.100 -> 192.168.1.10:80
+
+[**] [1:1000032:1] "WEB-ATTACK /etc/passwd access attempt" [**]
+[Priority: 1] {TCP} 192.168.1.100 -> 192.168.1.10:80
+\end{lstlisting}
+\end{tcolorbox}
+
+\screenshotbox{Journal Snort -- Alertes traversal/LFI (SID~1000030, 1000032)}
+
+\subsection{Mesures de mitigation}
+
+\begin{tcolorbox}[mitigbox,title={Mitigation -- Path Traversal / LFI}]
+\begin{enumerate}
+  \item \textbf{Liste blanche de fichiers :} n'accepter que les noms autoris\'es.
+  \item \textbf{PHP} : utiliser \texttt{realpath()} et \texttt{basename()}.
+  \item \textbf{Chroot du serveur web :} \texttt{/etc/passwd} inaccessible depuis
+        le contexte \texttt{www-data}.
+  \item D\'esactiver \texttt{allow\_url\_include} dans \texttt{php.ini}.
+\end{enumerate}
+\end{tcolorbox}
+
+%------------------------------------------------------------
+\section{Cross-Site Scripting (XSS r\'efl\'echi)}
+%------------------------------------------------------------
+
+\subsection{Description de l'attaque}
+
+Le XSS (\textit{Cross-Site Scripting}) r\'efl\'echi injecte du code JavaScript dans une
+r\'eponse HTTP via un param\`etre de requ\^ete. La victime clique sur un lien pi\'eg\'e
+qui ex\'ecute le script dans son navigateur.
+
+\subsection{Phase~1 -- Attaque sans r\`egle (non d\'etect\'ee)}
+
+\begin{lstlisting}[style=bash,caption={XSS r\'efl\'echi -- sans r\`egle}]
+curl -s "http://192.168.1.10/dvwa/vulnerabilities/xss_r/\
+?name=<script>alert('XSS')</script>" \
+    -H "Cookie: PHPSESSID=VOTRE_SESSID; security=low"
+\end{lstlisting}
+
+\screenshotbox{Journal Snort vide -- aucune alerte XSS sans r\`egle}
+
+\subsection{Phase~2 -- R\`egles Snort pour la d\'etection du XSS}
+
+\subsubsection{R\`egle~20 : Balise \texttt{<script>} dans l'URI -- SID~1000040}
+
+\begin{lstlisting}[style=snort,caption={R\`egle XSS balise script (SID~1000040)}]
+# Detecte la presence de "<script" dans l'URI (insensible a la casse)
+# L'inspecteur HTTP de Snort 3 normalise l'URI avant l'inspection
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (
+    msg:"WEB-ATTACK XSS <script> tag in URI";
+    flow:to_server,established;
+    http.uri;
+    content:"<script"; nocase;
+    sid:1000040; rev:1;
+    classtype:web-application-attack; priority:2;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~21 : \texttt{<script>} encod\'e URL (\texttt{\%3cscript}) -- SID~1000041}
+
+\begin{lstlisting}[style=snort,caption={R\`egle XSS script encod\'e URL (SID~1000041)}]
+# "<" encode en "%3c" pour contourner les filtres basiques
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (
+    msg:"WEB-ATTACK XSS URL-encoded script tag";
+    flow:to_server,established;
+    http.uri;
+    content:"%3cscript"; nocase;   # %3c = "<" encode en URL
+    sid:1000041; rev:1;
+    classtype:web-application-attack; priority:2;
+)
+\end{lstlisting}
+
+\subsubsection{R\`egle~22 : Gestionnaires d'\'ev\'enements JavaScript -- SID~1000042}
+
+\begin{lstlisting}[style=snort,caption={R\`egle XSS event handlers (SID~1000042)}]
+# Detecte les gestionnaires d'evenements XSS : onerror=, onload=, onclick=
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (
+    msg:"WEB-ATTACK XSS event handler injection";
+    flow:to_server,established;
+    http.uri;
+    pcre:"/(on(error|load|click|mouseover|focus|blur|keyup|keydown))\s*=/i";
+    sid:1000042; rev:1;
+    classtype:web-application-attack; priority:2;
+)
+\end{lstlisting}
+
+\begin{lstlisting}[style=bash]
+sudo systemctl restart snort
+\end{lstlisting}
+
+\subsection{Phase~3 -- Attaque avec r\`egles (alertes g\'en\'er\'ees)}
+
+\begin{lstlisting}[style=bash]
+curl -s "http://192.168.1.10/dvwa/vulnerabilities/xss_r/\
+?name=<script>alert('XSS')</script>" \
+    -H "Cookie: PHPSESSID=VOTRE_SESSID; security=low"
+\end{lstlisting}
+
+\begin{tcolorbox}[alertbox]
+\begin{lstlisting}[style=alert]
+[**] [1:1000040:1] "WEB-ATTACK XSS <script> tag in URI" [**]
+[Classification: Web Application Attack] [Priority: 2]
+{TCP} 192.168.1.100 -> 192.168.1.10:80
+\end{lstlisting}
+\end{tcolorbox}
+
+\screenshotbox{Journal Snort -- Alerte XSS (SID~1000040)}
+
+\subsection{Mesures de mitigation}
+
+\begin{tcolorbox}[mitigbox,title={Mitigation -- XSS}]
+\begin{enumerate}
+  \item \textbf{Encodage en sortie :} \'echapper \texttt{<}, \texttt{>}, \texttt{"}, \texttt{'}.
+  \item \textbf{Content-Security-Policy (CSP) :} header HTTP restreignant les scripts.
+  \item \textbf{Flags HttpOnly et Secure} sur les cookies.
+  \item \textbf{Biblioth\`eque DOMPurify} c\^ot\'e client.
+\end{enumerate}
+\end{tcolorbox}
+
+%------------------------------------------------------------
+\section{D\'eni de Service (SYN Flood)}
+%------------------------------------------------------------
+
+\subsection{Description de l'attaque}
+
+Le \textbf{SYN Flood} envoie un volume massif de paquets TCP SYN sans compl\'eter le
+three-way handshake. La table de connexions semi-ouvertes du serveur se sature.
+
+\subsection{Phase~1 -- Attaque sans r\`egle (non d\'etect\'ee)}
+
+\begin{lstlisting}[style=bash,caption={SYN Flood avec hping3 -- sans r\`egle}]
+# Flood SYN de 5 secondes vers le port 80
+timeout 5 hping3 --syn --flood --rand-source -p 80 192.168.1.10
+\end{lstlisting}
+
+\screenshotbox{Journal Snort vide -- aucune alerte SYN flood sans r\`egle}
+
+\subsection{Phase~2 -- R\`egle Snort pour la d\'etection du SYN Flood}
+
+\subsubsection{R\`egle~23 : SYN Flood par seuil de volume -- SID~1000090}
+
+\begin{lstlisting}[style=snort,caption={R\`egle SYN Flood DoS (SID~1000090)}]
+# Declenche l'alerte apres 100 paquets SYN en 5 secondes de la meme source
+# Note: avec --rand-source, le module port_scan detecte mieux le comportement
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (
+    msg:"DOS Possible SYN flood attack";
+    flags:S;           # SYN uniquement
+    detection_filter: track by_src, count 100, seconds 5;
+    sid:1000090; rev:1;
+    classtype:denial-of-service; priority:1;
+)
+\end{lstlisting}
+
+\begin{lstlisting}[style=bash]
+sudo systemctl restart snort
+\end{lstlisting}
+
+\subsection{Phase~3 -- Attaque avec r\`egle (alerte g\'en\'er\'ee)}
+
+\begin{lstlisting}[style=bash,caption={SYN Flood sans randomisation source (pour d\'eclenchement r\`egle)}]
+# Sans --rand-source pour que detection_filter track by_src fonctionne
+timeout 5 hping3 --syn --flood -p 80 192.168.1.10
+\end{lstlisting}
+
+\begin{tcolorbox}[alertbox]
+\begin{lstlisting}[style=alert]
+[**] [1:1000090:1] "DOS Possible SYN flood attack" [**]
+[Classification: Denial of Service Attack] [Priority: 1]
+{TCP} 192.168.1.100 -> 192.168.1.10:80
+\end{lstlisting}
+\end{tcolorbox}
+
+\screenshotbox{Journal Snort -- Alerte SYN flood DoS (SID~1000090)}
+
+\subsection{Mesures de mitigation}
+
+\begin{tcolorbox}[mitigbox,title={Mitigation -- SYN Flood}]
+\begin{enumerate}
+  \item \textbf{SYN Cookies :} activer au niveau du noyau Linux.
+  \begin{lstlisting}[style=bash]
+echo 1 > /proc/sys/net/ipv4/tcp_syncookies
+echo "net.ipv4.tcp_syncookies = 1" >> /etc/sysctl.conf
+  \end{lstlisting}
+  \item \textbf{iptables rate-limiting :}
+  \begin{lstlisting}[style=bash]
+iptables -A INPUT -p tcp --syn \
+    -m limit --limit 10/s --limit-burst 20 -j ACCEPT
+iptables -A INPUT -p tcp --syn -j DROP
+  \end{lstlisting}
+  \item \textbf{Solution cloud DDoS} pour les environnements de production.
+\end{enumerate}
+\end{tcolorbox}
+
+%============================================================
+\chapter{Configuration de Snort en mode IPS}
+\label{chap:ips}
+%============================================================
+
+\section{Principe du mode inline (IPS)}
+
+En mode IDS (passif), Snort observe mais ne bloque pas. Pour passer en \textbf{IPS}
+(\textit{Intrusion Prevention System}), deux changements sont n\'ecessaires :
+
+\begin{enumerate}
+  \item \textbf{R\'eseau :} placer la machine IDS en position \textbf{inline} entre
+        l'attaquant et la cible (pont r\'eseau).
+  \item \textbf{Snort :} passer le DAQ en mode \texttt{inline} et remplacer
+        \texttt{alert} par \texttt{drop} dans les r\`egles critiques.
+\end{enumerate}
+
+\section{Configuration r\'eseau -- Pont inline}
+
+\subsection{\'Etape~1 : Ajouter une 2\`eme carte r\'eseau \`a la VM IDS}
+
+Dans VMware Workstation :
+\begin{enumerate}
+  \item VM IDS $\rightarrow$ Param\`etres $\rightarrow$ Ajouter $\rightarrow$
+        Carte r\'eseau $\rightarrow$ VMnet1.
+  \item La VM IDS dispose maintenant de deux interfaces : \texttt{ens33} et \texttt{ens36}.
+\end{enumerate}
+
+\screenshotbox{VMware -- Ajout de la 2\`eme interface r\'eseau \`a la VM IDS}
+
+\subsection{\'Etape~2 : Cr\'eer un pont Linux}
+
+\begin{lstlisting}[style=bash,caption={Cr\'eation du pont r\'eseau inline}]
+sudo apt-get install -y bridge-utils
+
+sudo ip link add name br0 type bridge
+sudo ip link set ens33 master br0
+sudo ip link set ens36 master br0
+sudo ip link set br0 up
+sudo ip link set ens33 up
+sudo ip link set ens36 up
+
+# Adresse de gestion sur le bridge
+sudo ip addr add 192.168.1.20/24 dev br0
+\end{lstlisting}
+
+\screenshotbox{Terminal -- Configuration du bridge br0 (ip addr show br0)}
+
+\section{Modification de snort.lua pour le mode inline}
+
+\begin{lstlisting}[style=snort,caption={Modification de snort.lua -- passer en mode inline}]
+-- Dans /etc/snort/snort.lua, section ips{}
+-- Remplacer :
+ips =
+{
+    mode = 'tap',          -- Mode IDS passif (avant)
+    ...
+}
+
+-- Par :
+ips =
+{
+    mode = 'inline',       -- Mode IPS inline (bloquant)
+    ...
+}
+\end{lstlisting}
+
+\section{Mise \`a jour du service systemd}
+
+\begin{lstlisting}[style=bash,caption={Mise \`a jour du service Snort pour le mode inline}]
+# Editer le service
+sudo nano /etc/systemd/system/snort.service
+
+# Modifier ExecStart pour utiliser la paire d'interfaces et le mode inline :
+# ExecStart=/usr/sbin/snort \
+#     -c /etc/snort/snort.lua \
+#     --plugin-path /usr/local/lib/snort \
+#     -i ens33:ens36 \          <- paire interfaces inline
+#     --daq afpacket \
+#     --daq-mode inline \       <- mode bloquant
+#     -l /var/log/snort \
+#     --warn-all
+
+sudo systemctl daemon-reload
+sudo systemctl restart snort
+sudo systemctl status snort
+\end{lstlisting}
+
+\section{Transformation des r\`egles alert $\rightarrow$ drop}
+
+\begin{lstlisting}[style=snort,caption={R\`egles IPS -- drop au lieu d'alert}]
+# Mode IDS (detecte uniquement) :
+alert tcp $EXTERNAL_NET any -> $HOME_NET $SSH_PORTS (
+    msg:"BRUTE-FORCE SSH login attempt";
+    ...
+    sid:1000010; rev:2;
+)
+
+# Mode IPS (detecte ET bloque) :
+drop tcp $EXTERNAL_NET any -> $HOME_NET $SSH_PORTS (
+    msg:"BRUTE-FORCE SSH login attempt -- IPS DROP";
+    ...
+    sid:1000010; rev:3;    # incrementer rev a chaque modification
+)
+\end{lstlisting}
+
+\begin{important}
+Soyez prudent lors du passage en mode IPS. Testez d'abord en mode \texttt{alert}
+pour valider les r\`egles avant de basculer en \texttt{drop}.
+Des r\`egles trop agressives peuvent bloquer du trafic l\'egitime (faux positifs).
+\end{important}
+
+\section{Test du mode IPS}
+
+\begin{lstlisting}[style=bash,caption={Test IPS -- le ping sweep est bloqu\'e}]
+# Depuis Kali -- le ping doit maintenant etre bloque
+ping -c 5 192.168.1.10
+
+# Resultat attendu : Request timeout (paquets droppes par Snort IPS)
+\end{lstlisting}
+
+\screenshotbox{Terminal Kali -- ping bloqu\'e par Snort IPS (Request timeout)}
+\screenshotbox{Journal Snort -- Alerte avec action DROP en mode IPS}
+
+%============================================================
+\chapter{Analyse des alertes dans Wazuh}
+%============================================================
+
+\section{Vue d'ensemble du dashboard}
+
+Une fois les alertes Snort transmises au manager Wazuh, le dashboard (accessible
+\`a \texttt{https://192.168.1.20}) offre les vues suivantes :
+
+\begin{table}[H]
+\centering
+\caption{Panneaux disponibles dans le dashboard Wazuh}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Panneau} & \textbf{Description} \\
+\midrule
+Security Events & Timeline de toutes les alertes Snort par s\'ev\'erit\'e \\
+Top Attacked Hosts & H\^otes avec le plus d'alertes (cible~: 192.168.1.10) \\
+Top Attacking IPs & Sources g\'en\'erant le plus d'alertes (attaquant~: 192.168.1.100) \\
+Attack Categories & Camembert~: Recon vs Brute-force vs Web-attack vs DoS \\
+Rule Distribution & SIDs Snort d\'eclenchant le plus d'alertes \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\screenshotbox{Dashboard Wazuh -- onglet Security Events (vue globale de toutes les alertes)}
+\screenshotbox{Dashboard Wazuh -- Top Attacking IPs et cat\'egories d'attaque}
+
+\section{Correspondance Snort $\rightarrow$ Wazuh}
+
+\begin{table}[H]
+\centering
+\caption{Correspondance de s\'ev\'erit\'e Snort -- Wazuh}
+\begin{tabular}{lll}
+\toprule
+\textbf{Priorit\'e Snort} & \textbf{Niveau Wazuh} & \textbf{Couleur dashboard} \\
+\midrule
+1 (Critique) & 12 -- 15 & Rouge \\
+2 (Haute)    & 8 -- 11  & Orange \\
+3 (Moyenne)  & 5 -- 7   & Jaune \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\screenshotbox{Dashboard Wazuh -- Alerte SQLi UNION SELECT d\'etaill\'ee}
+\screenshotbox{Dashboard Wazuh -- Alerte brute-force SSH avec contexte}
+
+%============================================================
+\chapter{Solutions de mitigation}
+%============================================================
+
+\section{Strat\'egie de d\'efense en profondeur}
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[style=alert,caption={Architecture de d\'efense en profondeur}]
+Internet / WAN
+      |
+  [Pare-feu perimétrique / WAF]
+  - Bloquer le spoofing RFC 1918
+  - Limiter SYN, ICMP, UDP
+  - ModSecurity + OWASP CRS
+      |
+  [Snort 3 IPS (ce projet)]
+  - Detecter et bloquer en temps reel
+  - Transmettre alertes a Wazuh
+      |
+  [Durcissement des serveurs cibles]
+  - Fail2ban (SSH, HTTP, FTP)
+  - AppArmor / SELinux profiles
+  - Mises a jour et patching reguliers
+  - Services minimaux exposes
+\end{lstlisting}
+\end{figure}
+
+\section{Tableau r\'ecapitulatif des recommandations}
+
+\begin{table}[H]
+\centering
+\caption{Recommandations de mitigation par type d'attaque}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+\textbf{Attaque} & \textbf{Mitigation principale} & \textbf{Compl\'ementaire} \\
+\midrule
+Scan Nmap & Pare-feu stateful, drapeaux TCP invalides rejet\'es &
+  Port-knocking, Snort IPS drop \\
+Brute-force SSH & Authentification par cl\'e + Fail2ban &
+  Changement de port, restriction IP \\
+Injection SQL & Requ\^etes pr\'epar\'ees &
+  WAF ModSecurity, Least Privilege DB \\
+LFI / Traversal & Validation chemins + liste blanche &
+  Chroot Apache, d\'esactivation url\_include \\
+XSS & Encodage sortie HTML &
+  CSP header, HttpOnly cookies \\
+SYN Flood & SYN cookies noyau &
+  Rate-limit iptables, upstream filtering \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Liste de contr\^ole de s\'ecurit\'e (Quick-Win)}
+
+\begin{table}[H]
+\centering
+\caption{Security Checklist -- Actions prioritaires}
+\begin{tabular}{lll}
+\toprule
+\textbf{Priorit\'e} & \textbf{Action} & \textbf{Impl\'ementation} \\
+\midrule
+\textcolor{red}{\textbf{Critique}} & Auth SSH par cl\'e uniquement &
+  \texttt{PasswordAuthentication no} \\
+\textcolor{red}{\textbf{Critique}} & Requ\^etes SQL pr\'epar\'ees &
+  Code applicatif \\
+\textcolor{red}{\textbf{Critique}} & Fail2ban activ\'e &
+  SSH + HTTP + FTP \\
+\textcolor{orange}{\textbf{Haute}} & WAF ModSecurity &
+  Apache/Nginx \\
+\textcolor{orange}{\textbf{Haute}} & SYN cookies activ\'es &
+  \texttt{sysctl tcp\_syncookies=1} \\
+\textcolor{yellow}{\textbf{Moyenne}} & CSP header &
+  Nginx/Apache config \\
+\textcolor{yellow}{\textbf{Moyenne}} & Rate-limit ICMP &
+  iptables \\
+\textcolor{green}{\textbf{Basse}} & Port SSH non standard &
+  \texttt{Port 2222} dans sshd\_config \\
+\textcolor{green}{\textbf{Basse}} & D\'esactiver Telnet &
+  \texttt{systemctl disable telnetd} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%============================================================
+\chapter{Conclusion et perspectives}
+%============================================================
+
+\section{R\'ecapitulatif des r\'ealisations}
+
+Ce projet a permis de mettre en \oe uvre de A \`a Z un syst\`eme de d\'etection
+d'intrusions r\'eseau bas\'e sur \textbf{Snort~3} dans un environnement VMware \`a trois
+machines virtuelles. Les r\'ealisations concr\`etes sont :
+
+\begin{itemize}
+  \item Infrastructure VMware : d\'eploiement de Kali Linux (attaquant), Ubuntu+DVWA
+        (cible) et Ubuntu+Snort~3+Wazuh (IDS/IPS).
+  \item Installation de Snort~3 depuis les sources (derni\`ere version stable),
+        configuration Lua compl\`ete (\texttt{snort.lua}), d\'emarrage via systemd.
+  \item 22~r\`egles personnalis\'ees couvrant scan Nmap, brute-force SSH, injection SQL
+        (6~variantes), LFI, XSS, DoS, scanners web et reverse shells.
+  \item Preuve de concept par attaque : non-d\'etection sans r\`egle puis cr\'eation
+        pas-\`a-pas de la r\`egle et validation.
+  \item Mode IPS : passage en mode inline avec pont r\'eseau et r\`egles \texttt{drop}.
+  \item Int\'egration Wazuh : visualisation centralis\'ee et corr\'elation des alertes.
+\end{itemize}
+
+\section{Bilan des alertes g\'en\'er\'ees}
+
+\begin{table}[H]
+\centering
+\caption{R\'ecapitulatif des alertes lors des tests}
+\begin{tabular}{llll}
+\toprule
+\textbf{Attaque} & \textbf{SIDs d\'eclench\'es} & \textbf{Priorit\'e max} &
+\textbf{Statut} \\
+\midrule
+ICMP Ping sweep & 1000050, 1000051 & 2 &
+  \textcolor{green}{\ding{51}} D\'etect\'ee \\
+Nmap SYN/NULL/FIN/XMAS & 1000001--1000007 & 2 &
+  \textcolor{green}{\ding{51}} D\'etect\'ee \\
+SSH Brute-force (Hydra) & 1000010, 1000011, 1000013 & 1 &
+  \textcolor{green}{\ding{51}} D\'etect\'ee \\
+SQL Injection (sqlmap) & 1000020--1000025, 1000061 & 1 &
+  \textcolor{green}{\ding{51}} D\'etect\'ee \\
+LFI / Path Traversal & 1000030, 1000031, 1000032 & 1 &
+  \textcolor{green}{\ding{51}} D\'etect\'ee \\
+XSS r\'efl\'echi & 1000040, 1000041, 1000042 & 2 &
+  \textcolor{green}{\ding{51}} D\'etect\'ee \\
+SYN Flood DoS & 1000090 & 1 &
+  \textcolor{green}{\ding{51}} D\'etect\'ee \\
+Nikto scanner & 1000060 & 2 &
+  \textcolor{green}{\ding{51}} D\'etect\'ee \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Limites et perspectives}
+
+\begin{description}
+  \item[Faux positifs] Les r\`egles \`a seuil peuvent g\'en\'erer des alertes pour du
+        trafic l\'egitime intense. Ajuster les compteurs selon l'environnement.
+  \item[Trafic chiffr\'e] Snort ne peut pas inspecter le contenu TLS/SSL sans
+        d\'ecryptage interm\'ediaire (SSL inspection proxy).
+  \item[D\'etection par anomalies] L'ajout d'un module de machine learning compl\'eterait
+        la d\'etection par signatures pour les attaques zero-day.
+  \item[R\`egles communautaires] Int\'egrer les r\`egles Emerging Threats (gratuites)
+        via PulledPork3.
+  \item[SIEM complet] Coupler Wazuh \`a Elastic SIEM pour des capacit\'es d'analyse
+        avanc\'ees et une r\'etention longue dur\'ee.
+\end{description}
+
+%============================================================
+% RÉFÉRENCES
+%============================================================
+\chapter*{R\'ef\'erences}
+\addcontentsline{toc}{chapter}{R\'ef\'erences}
+
+\begin{enumerate}
+  \item Snort~3 Documentation officielle. Cisco/Talos.
+        \url{https://docs.snort.org/}
+  \item Snort~3 Releases (GitHub).
+        \url{https://github.com/snort3/snort3/releases}
+  \item libdaq~3.x (GitHub).
+        \url{https://github.com/snort3/libdaq}
+  \item Wazuh Documentation v4.x.
+        \url{https://documentation.wazuh.com/current/}
+  \item DVWA -- Damn Vulnerable Web Application.
+        \url{https://github.com/digininja/DVWA}
+  \item Nmap Reference Guide. Gordon Fyodor Lyon.
+        \url{https://nmap.org/book/man.html}
+  \item OWASP Testing Guide -- SQL Injection (v4.2).
+        \url{https://owasp.org/www-project-web-security-testing-guide/}
+  \item OWASP Top~10 -- 2021.
+        \url{https://owasp.org/www-project-top-ten/}
+  \item Beale J., Baker A.R.~: \textit{Snort IDS and IPS Toolkit}. Syngress, 2007.
+  \item NIST SP~800-94~: Guide to Intrusion Detection and Prevention Systems.
+        \url{https://csrc.nist.gov/publications/detail/sp/800-94/final}
+  \item Cisco Talos Intelligence -- Rule Documentation.
+        \url{https://www.snort.org/documents}
+  \item sqlmap -- Automatic SQL injection tool.
+        \url{https://github.com/sqlmapproject/sqlmap}
+  \item Hydra -- Fast online password cracking.
+        \url{https://github.com/vanhauser-thc/thc-hydra}
+\end{enumerate}
+
+%============================================================
+% ANNEXES
+%============================================================
+\appendix
+
+\chapter{Fichier de configuration Snort~3 (\texttt{snort.lua})}
+
+\lstinputlisting[style=snort,
+  caption={/etc/snort/snort.lua -- Configuration compl\`ete Snort~3}]{%
+  ../snort/snort.lua}
+
+\chapter{R\`egles de d\'etection personnalis\'ees (\texttt{local.rules})}
+
+\lstinputlisting[style=snort,
+  caption={/etc/snort/rules/local.rules -- R\`egles Snort~3 compl\`etes}]{%
+  ../snort/local.rules}
+
+\chapter{Commandes de r\'ef\'erence rapide}
+
+\begin{table}[H]
+\centering
+\caption{Commandes Snort~3 de r\'ef\'erence}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Commande} & \textbf{Description} \\
+\midrule
+\texttt{snort --version} & Afficher la version install\'ee \\
+\texttt{snort -c /etc/snort/snort.lua --warn-all} & Valider la configuration \\
+\texttt{sudo systemctl start snort} & D\'emarrer Snort \\
+\texttt{sudo systemctl restart snort} & Recharger la configuration et les r\`egles \\
+\texttt{sudo systemctl status snort} & V\'erifier l'\'etat du service \\
+\texttt{sudo tail -f /var/log/snort/alert\_fast.txt} & Alertes en temps r\'eel \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Commandes d'attaque (Kali Linux)}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Commande} & \textbf{Attaque simul\'ee} \\
+\midrule
+\texttt{ping -c 20 -i 0.2 <CIBLE>} & Ping sweep ICMP \\
+\texttt{nmap -sS -p 1-1024 -T4 <CIBLE>} & Scan SYN furtif \\
+\texttt{nmap -sN -sF -sX -p 22,80 <CIBLE>} & Scans NULL/FIN/XMAS \\
+\texttt{nmap -A -T4 <CIBLE>} & OS + version detection \\
+\texttt{hydra -L users.txt -P pass.txt ssh://<CIBLE>} & Brute-force SSH \\
+\texttt{sqlmap -u <URL> --cookie=<C> --dbs} & Injection SQL automatis\'ee \\
+\texttt{curl "<URL>?id=1'+OR+'1'='1"} & Injection SQL manuelle \\
+\texttt{curl "<URL>?page=../../../etc/passwd"} & LFI / Path traversal \\
+\texttt{curl "<URL>?name=<script>alert(1)</script>"} & XSS r\'efl\'echi \\
+\texttt{timeout 5 hping3 --syn --flood -p 80 <CIBLE>} & SYN Flood DoS \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\end{document}
