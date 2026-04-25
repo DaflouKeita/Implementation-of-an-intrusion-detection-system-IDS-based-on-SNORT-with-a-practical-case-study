@@ -1,0 +1,146 @@
+<!--
+  custom-snort-rules.xml – Custom Wazuh rules for SNORT alert parsing
+  
+  Place this file in /var/ossec/etc/rules/ on the Wazuh manager.
+  
+  These rules decode SNORT alert_fast output and generate structured
+  Wazuh alerts that appear in the Wazuh dashboard.
+  
+  SNORT alert_fast format example:
+  [**] [1:1000004:1] SCAN Nmap SYN stealth scan attempt [**]
+  [Classification: Attempted Information Leak] [Priority: 2]
+  04/25-12:03:05.123456 192.168.1.100:55123 -> 192.168.1.10:22
+  TCP TTL:64 TOS:0x0 ID:12345 IpLen:20 DgmLen:44 DF
+  ******S* Seq: 0x12345678  Ack: 0x0  Win: 0x7110  TcpLen: 24
+-->
+<group name="snort,ids,">
+
+  <!-- ── Base SNORT alert decoder rule ─────────────────────────────────── -->
+  <rule id="20100" level="0">
+    <decoded_as>snort-full</decoded_as>
+    <description>SNORT alert detected</description>
+    <group>snort_alert,</group>
+  </rule>
+
+  <!-- ── Priority 1 – Critical alerts ──────────────────────────────────── -->
+  <rule id="20101" level="12">
+    <if_sid>20100</if_sid>
+    <match>Priority: 1</match>
+    <description>SNORT Priority-1 (Critical) alert: $(snort.signature)</description>
+    <group>snort_critical,attack,</group>
+    <options>alert_by_email</options>
+  </rule>
+
+  <!-- ── Priority 2 – High alerts ──────────────────────────────────────── -->
+  <rule id="20102" level="8">
+    <if_sid>20100</if_sid>
+    <match>Priority: 2</match>
+    <description>SNORT Priority-2 (High) alert: $(snort.signature)</description>
+    <group>snort_high,</group>
+  </rule>
+
+  <!-- ── Priority 3 – Medium alerts ────────────────────────────────────── -->
+  <rule id="20103" level="5">
+    <if_sid>20100</if_sid>
+    <match>Priority: 3</match>
+    <description>SNORT Priority-3 (Medium) alert: $(snort.signature)</description>
+    <group>snort_medium,</group>
+  </rule>
+
+  <!-- ── Nmap scan detection ────────────────────────────────────────────── -->
+  <rule id="20110" level="8">
+    <if_sid>20100</if_sid>
+    <match>SCAN Nmap</match>
+    <description>Nmap port/host scan detected from $(srcip)</description>
+    <group>snort_recon,nmap,</group>
+  </rule>
+
+  <!-- ── SSH brute-force ────────────────────────────────────────────────── -->
+  <rule id="20120" level="12">
+    <if_sid>20100</if_sid>
+    <match>BRUTE-FORCE SSH</match>
+    <description>SSH brute-force attack detected from $(srcip)</description>
+    <group>snort_bruteforce,ssh,authentication_failed,</group>
+    <options>alert_by_email</options>
+  </rule>
+
+  <!-- ── SQL injection ──────────────────────────────────────────────────── -->
+  <rule id="20130" level="12">
+    <if_sid>20100</if_sid>
+    <match>SQLI</match>
+    <description>SQL injection attempt detected from $(srcip)</description>
+    <group>snort_web_attack,sqli,</group>
+    <options>alert_by_email</options>
+  </rule>
+
+  <!-- ── Web attacks (XSS, LFI, traversal) ─────────────────────────────── -->
+  <rule id="20140" level="10">
+    <if_sid>20100</if_sid>
+    <match>WEB-ATTACK</match>
+    <description>Web application attack detected from $(srcip): $(snort.signature)</description>
+    <group>snort_web_attack,</group>
+  </rule>
+
+  <!-- ── DoS / flood ────────────────────────────────────────────────────── -->
+  <rule id="20150" level="14">
+    <if_sid>20100</if_sid>
+    <match>DOS</match>
+    <description>Possible denial-of-service attack detected from $(srcip)</description>
+    <group>snort_dos,denial_of_service,</group>
+    <options>alert_by_email</options>
+  </rule>
+
+  <!-- ── Reverse shell / malware ────────────────────────────────────────── -->
+  <rule id="20160" level="15">
+    <if_sid>20100</if_sid>
+    <match>MALWARE</match>
+    <description>Possible malware / reverse shell activity from $(srcip)</description>
+    <group>snort_malware,trojan,</group>
+    <options>alert_by_email</options>
+  </rule>
+
+  <!-- ── ICMP reconnaissance ────────────────────────────────────────────── -->
+  <rule id="20170" level="5">
+    <if_sid>20100</if_sid>
+    <match>ICMP Ping sweep</match>
+    <description>ICMP ping sweep / recon from $(srcip)</description>
+    <group>snort_recon,icmp,</group>
+  </rule>
+
+  <!-- ── Web scanner fingerprints ───────────────────────────────────────── -->
+  <rule id="20180" level="7">
+    <if_sid>20100</if_sid>
+    <match>SCAN Nikto</match>
+    <description>Nikto web scanner detected from $(srcip)</description>
+    <group>snort_scanner,web_scanner,</group>
+  </rule>
+
+  <rule id="20181" level="8">
+    <if_sid>20100</if_sid>
+    <match>SCAN sqlmap</match>
+    <description>sqlmap SQL injection scanner detected from $(srcip)</description>
+    <group>snort_scanner,web_scanner,sqli,</group>
+  </rule>
+
+  <rule id="20182" level="7">
+    <if_sid>20100</if_sid>
+    <match>SCAN dirb</match>
+    <description>dirb/gobuster directory scanner detected from $(srcip)</description>
+    <group>snort_scanner,web_scanner,</group>
+  </rule>
+
+  <rule id="20183" level="7">
+    <if_sid>20100</if_sid>
+    <match>SCAN w3af</match>
+    <description>w3af web scanner detected from $(srcip)</description>
+    <group>snort_scanner,web_scanner,</group>
+  </rule>
+
+  <rule id="20184" level="5">
+    <if_sid>20100</if_sid>
+    <match>SCAN Suspicious</match>
+    <description>Suspicious automated User-Agent detected from $(srcip)</description>
+    <group>snort_scanner,</group>
+  </rule>
+
+</group>
